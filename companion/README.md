@@ -1,7 +1,7 @@
-# Supernova Discover Companion — alpha6
+# Supernova Discover Companion — alpha8
 
 The optional headless companion provides the native Google Discover overlay to
-the matching alpha6 launcher. It has no launcher Activity or Internet permission.
+the alpha7 launcher. It has no launcher Activity or Internet permission.
 The Google app supplies the feed. Magisk installs the companion as a normal
 system app, without privileged permission grants or boot scripts.
 
@@ -12,9 +12,9 @@ outer artifact archive first). Install it in the Magisk app and reboot.
 If upgrading from a manually systemized copy, remove only that old companion
 and its associated whitelist from the old systemization module first. Never
 disable unrelated apps or remove the whole Lucky Patcher module.
-Use the alpha6 launcher signed with the same certificate.
+Use the alpha7 launcher signed with the same certificate.
 Check `adb shell pm path com.supernova.discover.companion` and
-`adb shell dumpsys package com.supernova.discover.companion` for version 6
+`adb shell dumpsys package com.supernova.discover.companion` for version 8
 and the system path. Enable Discover in launcher feed settings; test slow drags, partial cancellation, short flings, reversal, multitouch,
 Home during drag, and repeated open/close, Home/Back, resume, and switching feed providers. Logs:
 `adb logcat -v threadtime -s DiscoverProbe:D SupernovaDiscover:D`.
@@ -29,9 +29,9 @@ the persistent repository signing secrets COMPANION_KEYSTORE_B64 and
 COMPANION_KEYSTORE_PASSWORD, never committing the private key.
 Local builds use COMPANION_SIGNING_STORE and COMPANION_SIGNING_PASSWORD.
 Run `./gradlew :companion:testDebugUnitTest :companion:assembleProbe`.
-CI builds both APKs with the same key and checks package/version, companion headlessness and absence of Internet permission in both.
+CI builds only the companion, checks package/version, persistent signing, headlessness and absence of Internet permission. The tested alpha7 launcher is unchanged.
 
-Protocol 2 adds authenticated start, progress and finish scroll calls; the original open/close API remains. Install the alpha6 launcher before the companion module (alpha6 launcher supports protocol 1 fallback). Alpha4 launcher requires protocol 1. The old probe service is retained for
+Protocol 2 adds authenticated start, progress and finish scroll calls; the original open/close API remains. Keep the alpha7 launcher installed before updating the companion module (alpha6 and alpha7 support protocol 1 fallback). Alpha4 launcher requires protocol 1. Alpha8 keeps protocol 2 and tests releasing the Google window on full activity stop while retaining the service binding; a fresh callback generation attaches on start. A pause/resume without a full stop preserves the existing window. Test opening another launcher and its Discover feed, then returning to Supernova without changing the Home role. No process is force-stopped. The old probe service is retained for
 compatibility, but no diagnostic screen is exposed.
 
 ## Source provenance

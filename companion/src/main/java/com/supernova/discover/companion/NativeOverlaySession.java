@@ -100,10 +100,16 @@ final class NativeOverlaySession {
     void onStop() {
         finishScroll(false);
         int before = lifecycle.activity();
-        lifecycle.stop();
+        boolean releaseWindow = lifecycle.stop();
         activityChanged("onStop", before);
         clearReadyTimeout();
-        // An ordinary stop does not destroy the window or service binding.
+        // Release the foreground-only Google window before another launcher
+        // can take it. Retain the Google Binder and the launcher owner; onStart
+        // will attach a new callback generation through that same binding.
+        if (releaseWindow && lifecycle.attached()) {
+            Log.d(TAG, "Backgrounding: releasing native window, retaining Google binding");
+            detach(false);
+        }
     }
 
     private void activityChanged(String event, int before) {

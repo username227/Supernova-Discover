@@ -16,7 +16,12 @@ final class OverlayLifecycle {
     void start() { activity |= STARTED; }
     void resume() { activity |= STARTED | RESUMED; }
     void pause() { activity &= ~RESUMED; }
-    void stop() { activity = 0; }
+    /** End visibility; tell the session whether it must release the native window.
+     * The caller still sends activity state 0 before detaching. */
+    boolean stop() {
+        activity = 0;
+        return attached;
+    }
 
     void attach() { attached = true; status = 0; }
     void detach() { attached = false; status = 0; }
