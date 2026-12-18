@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Supernova Discover Companion (Probe)</string>
+    <string name="probe_title">Google Discover connection test</string>
+    <string name="probe_description">This test checks the native Google overlay connection. It does not display the feed yet. A system installation is required on production Android builds.</string>
+    <string name="probe_button">Test connection</string>
+    <string name="probe_cancel">Disconnect</string>
+</resources>

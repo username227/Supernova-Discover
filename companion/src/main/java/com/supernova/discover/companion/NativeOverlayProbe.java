@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package com.supernova.discover.companion;
+
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.ServiceConnection;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.net.Uri;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.os.Process;
+import android.os.RemoteException;
+
+/**
+ * Native overlay eligibility probe. All state belongs to the main thread.
+ * No root command, network operation, touch capture or raw Binder forwarding.
+ */
+final class NativeOverlayProbe {
+    private static final String GOOGLE = "com.google.android.googlequicksearchbox";
+    private static final String ACTION = "com.android.launcher3.WINDOW_OVERLAY";
+    private static final String DESCRIPTOR =
+            "com.google.android.libraries.launcherclient.ILauncherOverlay";
+    private static final long TIMEOUT_MS = 15_000;
+
+    interface Listener {
+        void onStatus(int status, String message);
+    }
+
+    private final Context context;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private ServiceConnection connection;
+    private Runnable timeout;
+    private Listener listener;
+
+    NativeOverlayProbe(Context context) {
+        this.context = context.getApplicationContext();
+    }
+
+    void start(Listener listener) {
+        requireMain();
+        stop();
+        this.listener = listener;
+        int flags = context.getApplicationInfo().flags;
+        if (!ProbeStatus.isSystemApplication(flags)) {
+            report(ProbeStatus.NOT_SYSTEM_APP,
+                    "Not installed as a system app. This probe intentionally requires system status.");
+            return;
+        }
+
+        // Use the companion's actual identity and the native overlay protocol.
+        Uri uri = new Uri.Builder()
+                .scheme("app")
+                .encodedAuthority(context.getPackageName() + ":" + Process.myUid())
+                .appendQueryParameter("v", "7")
+                .appendQueryParameter("cv", "9")
+                .build();
+        Intent intent = new Intent(ACTION).setPackage(GOOGLE).setData(uri);
+
+        try {
+            ResolveInfo resolved = context.getPackageManager().resolveService(
+                    intent, PackageManager.GET_META_DATA);
+            if (resolved == null || resolved.serviceInfo == null
+                    || !GOOGLE.equals(resolved.serviceInfo.packageName)) {
+                report(ProbeStatus.SERVICE_UNAVAILABLE, "Google overlay service unavailable.");
+                return;
+            }
+            intent.setComponent(new ComponentName(GOOGLE, resolved.serviceInfo.name));
+        } catch (RuntimeException e) {
+            report(ProbeStatus.ERROR, "Service lookup failed: " + e.getClass().getSimpleName());
+            return;
+        }
+
+        report(ProbeStatus.CONNECTING, "Connecting to the native Google overlay...");
+        ServiceConnection pending = new ServiceConnection() {
+            @Override public void onServiceConnected(ComponentName name, IBinder binder) {
+                if (connection != this) return;
+                clearTimeout();
+                try {
+                    if (GOOGLE.equals(name.getPackageName())
+                            && DESCRIPTOR.equals(binder.getInterfaceDescriptor())) {
+                        report(ProbeStatus.ACCEPTED,
+                                "Google returned the expected native overlay Binder. Window attachment is not tested yet.");
+                    } else {
+                        finish(ProbeStatus.WRONG_INTERFACE, "Unexpected overlay interface.");
+                    }
+                } catch (RemoteException | RuntimeException e) {
+                    finish(ProbeStatus.ERROR, "Binder inspection failed: " + e.getClass().getSimpleName());
+                }
+            }
+
+            @Override public void onNullBinding(ComponentName name) {
+                if (connection == this) {
+                    finish(ProbeStatus.REJECTED, "Google returned a null Binder (connection rejected).");
+                }
+            }
+
+            @Override public void onBindingDied(ComponentName name) {
+                if (connection == this) {
+                    finish(ProbeStatus.DISCONNECTED, "Google binding died.");
+                }
+            }
+
+            @Override public void onServiceDisconnected(ComponentName name) {
+                if (connection == this) {
+                    finish(ProbeStatus.DISCONNECTED, "Google disconnected.");
+                }
+            }
+        };
+        connection = pending;
+        try {
+            if (!context.bindService(intent, pending, Context.BIND_AUTO_CREATE)) {
+                connection = null;
+                try { context.unbindService(pending); } catch (IllegalArgumentException ignored) {}
+                report(ProbeStatus.SERVICE_UNAVAILABLE, "Android refused to bind to the overlay service.");
+                return;
+            }
+        } catch (RuntimeException e) {
+            connection = null;
+            report(ProbeStatus.ERROR, "Binding failed: " + e.getClass().getSimpleName());
+            return;
+        }
+        timeout = () -> {
+            if (connection == pending) {
+                finish(ProbeStatus.TIMEOUT, "Timed out waiting for Google to return a Binder.");
+            }
+        };
+        main.postDelayed(timeout, TIMEOUT_MS);
+    }
+
+    void stop() {
+        requireMain();
+        clearTimeout();
+        ServiceConnection old = connection;
+        connection = null;
+        listener = null;
+        if (old != null) {
+            try {
+                context.unbindService(old);
+            } catch (IllegalArgumentException ignored) {
+                // Android may already have removed the binding.
+            }
+        }
+    }
+
+    private void finish(int code, String message) {
+        report(code, message);
+        stop();
+    }
+
+    private void clearTimeout() {
+        if (timeout != null) {
+            main.removeCallbacks(timeout);
+            timeout = null;
+        }
+    }
+
+    private void report(int code, String message) {
+        if (listener != null) listener.onStatus(code, message);
+    }
+
+    private static void requireMain() {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            throw new IllegalStateException("Overlay probe must run on the main thread");
+        }
+    }
+}

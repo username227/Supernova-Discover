@@ -1,0 +1,43 @@
+name: Discover companion probe
+
+on:
+  push:
+    branches: ['feature/discover-companion']
+    paths:
+      - 'companion/**'
+      - 'settings.gradle.kts'
+      - 'gradle/**'
+      - '.github/workflows/discover-companion.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Install Android SDK
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0"'
+      - name: Build and test companion
+        run: ./gradlew :companion:testProbeUnitTest :companion:assembleProbe
+      - name: Collect APK
+        run: |
+          mkdir -p artifacts
+          cp companion/build/outputs/apk/probe/companion-probe.apk artifacts/Supernova-Discover-Companion-probe.apk
+          (cd artifacts && sha256sum *.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: supernova-discover-companion-probe
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 14
