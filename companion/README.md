@@ -1,4 +1,4 @@
-# Supernova Discover Companion — alpha9
+# Supernova Discover Companion — alpha10
 
 The optional headless companion provides the native Google Discover overlay to
 the Alpha7 launcher. It has no launcher Activity or Internet permission.
@@ -14,7 +14,7 @@ and its associated whitelist from the old systemization module first. Never
 disable unrelated apps or remove the whole Lucky Patcher module.
 Use the existing Alpha7 launcher signed with the same certificate; no launcher APK update is needed.
 Check `adb shell pm path com.supernova.discover.companion` and
-`adb shell dumpsys package com.supernova.discover.companion` for version 9
+`adb shell dumpsys package com.supernova.discover.companion` for version 10
 and the system path. Enable Discover in launcher feed settings; test slow drags, partial cancellation, short flings, reversal, multitouch,
 Home during drag, and repeated open/close, Home/Back, resume, and switching feed providers. Logs:
 `adb logcat -v threadtime -s DiscoverProbe:D SupernovaDiscover:D`.
@@ -31,7 +31,7 @@ Local builds use COMPANION_SIGNING_STORE and COMPANION_SIGNING_PASSWORD.
 Run `./gradlew :companion:testDebugUnitTest :companion:assembleProbe`.
 CI builds the companion APK with the existing key and checks package/version, headlessness and absence of Internet permission.
 
-Protocol 2 adds authenticated start, progress and finish scroll calls; the original open/close API remains. Alpha9 retains protocol 2 and works with the Alpha7 launcher. Alpha4 launcher requires protocol 1. The old probe service is retained for
+Protocol 2 adds authenticated start, progress and finish scroll calls; the original open/close API remains. Alpha10 retains protocol 2 and works with the Alpha7 launcher. Alpha4 launcher requires protocol 1. The old probe service is retained for
 compatibility, but no diagnostic screen is exposed.
 
 ## Source provenance

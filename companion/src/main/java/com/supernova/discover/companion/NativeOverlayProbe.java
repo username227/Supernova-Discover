@@ -65,8 +65,7 @@ final class NativeOverlayProbe {
         Uri uri = new Uri.Builder()
                 .scheme("app")
                 .encodedAuthority(context.getPackageName() + ":" + Process.myUid())
-                .appendQueryParameter("v", "7")
-                .appendQueryParameter("cv", "9")
+                .appendQueryParameter("v", "9")
                 .build();
         Intent intent = new Intent(ACTION).setPackage(GOOGLE).setData(uri);
 
