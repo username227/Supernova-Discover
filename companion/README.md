@@ -1,74 +1,40 @@
-# Supernova Discover Companion — native overlay diagnostic
+# Supernova Discover Companion — alpha5
 
-Version 0.1.0-alpha3. This is a diagnostic app, not yet a launcher feed
-provider. The Supernova launcher remains unchanged.
+The optional headless companion provides the native Google Discover overlay to
+the matching alpha4 launcher. It has no launcher Activity or Internet permission.
+The Google app supplies the feed. Magisk installs the companion as a normal
+system app, without privileged permission grants or boot scripts.
 
-## Build
+## Install and test
 
-From the repository root:
+Download the versioned Magisk ZIP from the Actions artifact (extract the
+outer artifact archive first). Install it in the Magisk app and reboot.
+If upgrading from a manually systemized copy, remove only that old companion
+and its associated whitelist from the old systemization module first. Never
+disable unrelated apps or remove the whole Lucky Patcher module.
+Use the existing alpha4 launcher signed with the same certificate.
+Check `adb shell pm path com.supernova.discover.companion` and
+`adb shell dumpsys package com.supernova.discover.companion` for version 5
+and the system path. Enable Discover in launcher feed settings; test repeated
+open/close, Home/Back, resume, and switching feed providers. Logs:
+`adb logcat -v threadtime -s DiscoverProbe:D SupernovaDiscover:D`.
 
-    ./gradlew :companion:testDebugUnitTest :companion:assembleProbe
+Future updates install a new ZIP under the same Magisk module ID; reboot.
+To uninstall, switch to the native feed, remove this module in Magisk and reboot.
 
-The probe APK is non-debuggable. Local builds without a signing key use a
-temporary debug key; the branch's Actions workflow **requires** the repository
-secrets `COMPANION_KEYSTORE_B64` and `COMPANION_KEYSTORE_PASSWORD`.
-The former is a base64-encoded PKCS12 keystore with alias `companion`; the
-latter is the keystore/key password. Keep the key and password securely backed
-up outside the repository. Never commit them. CI restores the keystore into a
-private temporary file, removes it after Gradle exits, verifies the APK
-signature, and publishes a versioned APK, SHA256SUMS, and signing certificate
-information. Only this feature branch is eligible for this workflow.
-For local persistent signing, provide the absolute keystore file path as
-`COMPANION_SIGNING_STORE` and its password as `COMPANION_SIGNING_PASSWORD`.
-The first persistent-signed build cannot update a temporary-signed alpha2
-using the ordinary package installer. Subsequent builds with the same key can
-normally update it.
+## Build and signing
 
-## Device test
+The CI workflow tests the companion and builds its non-debuggable APK with
+the persistent repository signing secrets COMPANION_KEYSTORE_B64 and
+COMPANION_KEYSTORE_PASSWORD, never committing the private key.
+Local builds use COMPANION_SIGNING_STORE and COMPANION_SIGNING_PASSWORD.
+Run `./gradlew :companion:testDebugUnitTest :companion:assembleProbe`.
+The Magisk build checks expected signing certificate, package/version, absence
+of launcher activity and Internet permission; the launcher is not rebuilt.
 
-1. Install the probe on a rooted test device, open it and tap **Test connection**.
-   For an ordinary install expect status 3 (not a system app).
-2. Install this companion as a system app using the test device's chosen
-   systemization method and reboot. When switching from a temporary-signed build, remove the old systemized
-   companion using the same method if necessary; do not replace Nova's companion.
-3. Open the app and press **Test connection**. Status 2 still indicates that
-   Google returned the expected overlay Binder. Alpha3 then attaches the
-   diagnostic Activity window and reports Google's API and callback status.
-4. A callback with bit 0 set (for example status 1 or 3) enables **Open Discover**.
-   Tap it and check whether the native feed renders. Scroll progress is shown
-   separately. Use Google's usual back or swipe gesture if the feed covers the
-   controls, and test **Close Discover** when the controls are accessible.
-5. Open and close Discover several times **without** disconnecting. Press
-   Home, reopen the diagnostic activity, and repeat. Pause/stop now retain the
-   binding and attachment; a real window detach retires its callback.
-6. Press **Test connection** again. A ready session is reused; an unready
-   session refreshes the existing attachment/callback. A transient remote
-   service disconnection waits for Android to reconnect; a terminal failure
-   can be retested manually.
-7. Separately test the diagnostic **Disconnect** button, then reconnect.
-   Record whether this still reproduces the alpha2 timeout. If Google already
-   holds stale state from alpha2, force-stop both apps once before this baseline
-   test. Alpha3 never force-stops Google itself.
-8. Capture a log while reproducing any timeout:
-   
-       adb logcat -v threadtime -s DiscoverProbe:D
-
-   Logs include lifecycle flags, attachment generations, readiness status,
-   scroll endpoints, binding events, and errors. They do not include feed
-   content. Remove the diagnostic APK after testing if desired.
-
-The original Nova companion need not be replaced: our package ID is
-`com.supernova.discover.companion`.
-
-## Security and implementation scope
-
-The exported service still exposes only the original, versioned probe API.
-Every call requires the existing signature permission, matching certificate
-and expected launcher package. It never exports the Google Binder or
-receives arbitrary window tokens. Overlay attachment, lifecycle, callbacks
-and open/close are local to the diagnostic Activity; callbacks are checked
-against the UID of the resolved Google service. No Internet permission,
-root command execution, Shizuku, input capture, updater or dependency added.
+The service API, signature authentication, lifecycle and overlay callback
+behavior remain unchanged from alpha4. The old probe service is retained for
+compatibility, but no diagnostic screen is exposed.
 
 ## Source provenance
 
@@ -86,12 +52,12 @@ For the wire contract, the following files were reviewed at that revision:
   and [ILauncherOverlayCallback.aidl](https://github.com/LawnchairLauncher/lawnchair/blob/e470c4159eaf9ed5aadaee74ae2356e8ef4aef83/lawnchair/aidl/com/google/android/libraries/launcherclient/ILauncherOverlayCallback.aidl):
   interface descriptors, parameter types, and transaction offsets.
 
-The new session implementation and minimal, explicitly numbered AIDL
-declarations were written for this diagnostic module; no third-party
-implementation code was imported. The private wire contract is necessarily
+The session implementation was written for this module. The minimal, explicitly
+numbered AIDL declarations reproduce the necessary subset of the Lawnchair
+wire-interface declarations; see [third-party notices](../licenses/THIRD-PARTY.md)
+for attribution and the retained Apache-2.0 license. The private wire contract is necessarily
 compatible with the existing Google interface and may change. No Google
 binary, standalone Lawnfeed, AIDL Bridge or legacy updater implementation is
 redistributed.
 
-Rendering and lifecycle compatibility require on-device testing. Launcher
-integration and gesture forwarding are deliberately deferred.
+Alpha4 launcher integration was tested on Android 17; alpha5 systemless installation requires its own on-device test.

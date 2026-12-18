@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.supernova.discover.companion;
 
-import android.app.Activity;
 import android.content.res.Configuration;
 import android.os.Binder;
 import android.os.Bundle;
@@ -10,14 +9,13 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.RemoteException;
 import android.util.Log;
-import android.view.View;
 import android.view.WindowManager;
 
 import com.google.android.libraries.launcherclient.ILauncherOverlay;
 import com.google.android.libraries.launcherclient.ILauncherOverlayCallback;
 import java.lang.ref.WeakReference;
 
-/** Activity-local overlay. All mutable state is main-thread confined. */
+/** Launcher-window overlay. All mutable state is main-thread confined. */
 final class NativeOverlaySession {
     private static final String TAG = "DiscoverProbe";
     private static final int CLIENT_FEED = 1;
@@ -44,13 +42,6 @@ final class NativeOverlaySession {
     private int serviceUid;
     private int generation;
     private Runnable readyTimeout;
-
-    NativeOverlaySession(Activity activity, Listener listener) {
-        this(new WindowSource() {
-            @Override public WindowManager.LayoutParams params() { return activityParams(activity); }
-            @Override public Configuration configuration() { return activity.getResources().getConfiguration(); }
-        }, listener);
-    }
 
     NativeOverlaySession(WindowSource source, Listener listener) {
         this.source = source;
@@ -126,21 +117,12 @@ final class NativeOverlaySession {
         if (overlay == null || lifecycle.attached() || !lifecycle.started()) return;
         WindowManager.LayoutParams params = source.params();
         if (params == null) {
-            report("Waiting for the diagnostic Activity window.");
+            report("Waiting for the launcher window.");
             return;
         }
         callback = new SessionCallback(this, serviceUid, ++generation);
         lifecycle.attach();
         exchangeWindow(params, false);
-    }
-
-    private static WindowManager.LayoutParams activityParams(Activity activity) {
-        View decor = activity.getWindow().getDecorView();
-        if (!decor.isAttachedToWindow() || decor.getApplicationWindowToken() == null) return null;
-        WindowManager.LayoutParams params = new WindowManager.LayoutParams();
-        params.copyFrom(activity.getWindow().getAttributes());
-        if (params.token == null) params.token = decor.getApplicationWindowToken();
-        return params;
     }
 
     /** Re-test without unbinding or replacing an already working callback. */
@@ -230,7 +212,7 @@ final class NativeOverlaySession {
         }
     }
 
-    /** Explicit diagnostic teardown or real Activity destruction. */
+    /** Explicit teardown or real launcher window destruction. */
     void disconnect(boolean changingConfigurations) {
         detach(changingConfigurations);
         overlay = null;
@@ -306,7 +288,7 @@ final class NativeOverlaySession {
         listener.onOverlayState(message, lifecycle.ready(), lifecycle.attached());
     }
 
-    /** A remote peer holding an old callback cannot retain an Activity. */
+    /** A remote peer holding an old callback cannot retain a launcher window. */
     private static final class SessionCallback extends ILauncherOverlayCallback.Stub {
         final WeakReference<NativeOverlaySession> owner;
         final int expectedUid;
