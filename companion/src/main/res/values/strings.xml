@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">Supernova Discover Companion (Probe)</string>
     <string name="probe_title">Google Discover overlay test</string>
-    <string name="probe_description">Alpha2 checks the native overlay connection and attaches it to this diagnostic window. A system installation is required on production Android builds.</string>
+    <string name="probe_description">Alpha3 checks the native overlay connection and attaches it to this diagnostic window. A system installation is required on production Android builds.</string>
     <string name="probe_button">Test connection</string>
     <string name="probe_cancel">Disconnect</string>
     <string name="open_discover">Open Discover</string>

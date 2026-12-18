@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.IBinder;
+import android.util.Log;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -54,19 +55,22 @@ public final class ProbeActivity extends Activity {
         Button start = new Button(this);
         start.setText(R.string.probe_button);
         start.setOnClickListener(v -> {
+            if (probe.isBound() && session.retryAttachment()) {
+                return;
+            }
             session.disconnect(false);
             probe.start(new NativeOverlayProbe.Listener() {
                 @Override public void onStatus(int status, String message) {
                     state.setText("Status " + status + ": " + message);
-                    if (status != ProbeStatus.ACCEPTED && status != ProbeStatus.CONNECTING) {
-                        session.disconnect(false);
+                    if (status != ProbeStatus.ACCEPTED) {
+                        session.connectionLost();
                     }
                 }
 
                 @Override public void onConnected(IBinder binder, int apiVersion, int serviceUid) {
                     session.connect(binder, apiVersion, serviceUid);
                 }
-            });
+            }, true);
         });
         content.addView(start, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -144,10 +148,12 @@ public final class ProbeActivity extends Activity {
 
     @Override protected void onStop() {
         session.onStop();
-        session.disconnect(isChangingConfigurations());
-        probe.stop();
-        state.setText("Disconnected.");
         super.onStop();
+    }
+
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        Log.d("DiscoverProbe", "windowFocus=" + hasFocus);
     }
 
     @Override protected void onDestroy() {

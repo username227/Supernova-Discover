@@ -9,18 +9,17 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.RemoteException;
+import android.util.Log;
 import android.view.View;
 import android.view.WindowManager;
 
 import com.google.android.libraries.launcherclient.ILauncherOverlay;
 import com.google.android.libraries.launcherclient.ILauncherOverlayCallback;
+import java.lang.ref.WeakReference;
 
-/**
- * Diagnostic-only Google overlay session. The host is our own Activity,
- * never an arbitrary window provided by an external Binder caller.
- * State and listener notifications are confined to the main thread.
- */
+/** Activity-local overlay. All mutable state is main-thread confined. */
 final class NativeOverlaySession {
+    private static final String TAG = "DiscoverProbe";
     private static final int CLIENT_FEED = 1;
     private static final int ANIMATE = 1;
     private static final long READY_TIMEOUT_MS = 15_000;
@@ -33,13 +32,12 @@ final class NativeOverlaySession {
     private final Activity activity;
     private final Listener listener;
     private final Handler main = new Handler(Looper.getMainLooper());
+    private final OverlayLifecycle lifecycle = new OverlayLifecycle();
     private ILauncherOverlay overlay;
-    private ILauncherOverlayCallback callback;
+    private SessionCallback callback;
     private int apiVersion;
     private int serviceUid;
-    private int activityState;
-    private int serviceState;
-    private boolean attached;
+    private int generation;
     private Runnable readyTimeout;
 
     NativeOverlaySession(Activity activity, Listener listener) {
@@ -48,117 +46,160 @@ final class NativeOverlaySession {
     }
 
     void connect(IBinder binder, int version, int uid) {
-        disconnect(false);
+        if (overlay != null && overlay.asBinder() == binder) {
+            Log.d(TAG, "Existing Binder returned again; keeping session");
+            retryAttachment();
+            return;
+        }
+        // A newly connected Binder is independent of the previous endpoint.
+        connectionLost();
         overlay = ILauncherOverlay.Stub.asInterface(binder);
         apiVersion = Math.max(1, version);
         serviceUid = uid;
+        Log.d(TAG, "Google Binder connected, API=" + apiVersion + " uid=" + uid);
         attachIfReady();
     }
 
     void onWindowAttached() {
+        Log.d(TAG, "window attached");
         attachIfReady();
     }
 
     void onWindowDetached(boolean changingConfigurations) {
+        Log.d(TAG, "window detached, configuration=" + changingConfigurations);
         detach(changingConfigurations);
     }
 
     void onStart() {
-        setActivityState(activityState | 1);
+        int before = lifecycle.activity();
+        lifecycle.start();
+        activityChanged("onStart", before);
         attachIfReady();
     }
 
     void onResume() {
-        setActivityState(activityState | 2);
+        int before = lifecycle.activity();
+        lifecycle.resume();
+        activityChanged("onResume", before);
         attachIfReady();
+        armReadyTimeout();
     }
 
     void onPause() {
-        setActivityState(activityState & ~2);
+        int before = lifecycle.activity();
+        lifecycle.pause();
+        activityChanged("onPause", before);
+        clearReadyTimeout();
     }
 
     void onStop() {
-        setActivityState(0);
+        int before = lifecycle.activity();
+        lifecycle.stop();
+        activityChanged("onStop", before);
+        clearReadyTimeout();
+        // An ordinary stop does not destroy the window or service binding.
+    }
+
+    private void activityChanged(String event, int before) {
+        Log.d(TAG, event + " activity=" + before + "->" + lifecycle.activity());
+        if (before == lifecycle.activity() || !lifecycle.attached()) return;
+        try {
+            sendActivityState(lifecycle.activity());
+        } catch (RemoteException | RuntimeException e) {
+            fail("Lifecycle update", e);
+        }
     }
 
     private void attachIfReady() {
-        if (overlay == null || attached || (activityState & 1) == 0) return;
-        View decor = activity.getWindow().getDecorView();
-        if (!decor.isAttachedToWindow() || decor.getApplicationWindowToken() == null) {
+        if (overlay == null || lifecycle.attached() || !lifecycle.started()) return;
+        WindowManager.LayoutParams params = currentParams();
+        if (params == null) {
             report("Waiting for the diagnostic Activity window.");
             return;
         }
+        callback = new SessionCallback(this, serviceUid, ++generation);
+        lifecycle.attach();
+        exchangeWindow(params, false);
+    }
 
+    private WindowManager.LayoutParams currentParams() {
+        View decor = activity.getWindow().getDecorView();
+        if (!decor.isAttachedToWindow() || decor.getApplicationWindowToken() == null) return null;
         WindowManager.LayoutParams params = new WindowManager.LayoutParams();
         params.copyFrom(activity.getWindow().getAttributes());
         if (params.token == null) params.token = decor.getApplicationWindowToken();
+        return params;
+    }
 
-        final int expectedUid = serviceUid;
-        ILauncherOverlayCallback next = new ILauncherOverlayCallback.Stub() {
-            @Override public void overlayScrollChanged(float progress) {
-                if (Binder.getCallingUid() != expectedUid || !Float.isFinite(progress)) return;
-                main.post(() -> {
-                    if (callback == this && attached) listener.onScroll(progress);
-                });
-            }
+    /** Re-test without unbinding or replacing an already working callback. */
+    boolean retryAttachment() {
+        if (overlay == null) return false;
+        if (lifecycle.ready()) {
+            report("Existing overlay is ready (status " + lifecycle.status() + ").");
+            return true;
+        }
+        if (!lifecycle.attached()) {
+            attachIfReady();
+            return true;
+        }
+        WindowManager.LayoutParams params = currentParams();
+        if (params != null && lifecycle.started()) exchangeWindow(params, true);
+        return true;
+    }
 
-            @Override public void overlayStatusChanged(int status) {
-                if (Binder.getCallingUid() != expectedUid) return;
-                main.post(() -> {
-                    if (callback != this || !attached) return;
-                    serviceState = status;
-                    if (OverlayProtocol.isAvailable(status)) clearReadyTimeout();
-                    report("Overlay callback status: " + status
-                            + (OverlayProtocol.isAvailable(status) ? " (ready)" : " (not ready)"));
-                });
-            }
-        };
-        callback = next;
+    private void exchangeWindow(WindowManager.LayoutParams params, boolean retry) {
         try {
+            Log.d(TAG, (retry ? "refresh" : "attach") + " generation=" + generation
+                    + " API=" + apiVersion);
             if (apiVersion >= 3) {
                 Bundle config = new Bundle();
                 config.putParcelable("layout_params", params);
                 config.putParcelable("configuration",
                         new Configuration(activity.getResources().getConfiguration()));
                 config.putInt("client_options", CLIENT_FEED);
-                overlay.windowAttached2(config, next);
+                overlay.windowAttached2(config, callback);
             } else {
-                overlay.windowAttached(params, next, CLIENT_FEED);
+                overlay.windowAttached(params, callback, CLIENT_FEED);
             }
-            attached = true;
-            sendActivityState();
-            report("Window attachment sent (API " + apiVersion + "); waiting for Google callback.");
-            readyTimeout = () -> {
-                if (callback == next && attached && !OverlayProtocol.isAvailable(serviceState)) {
-                    report("No ready callback after 15 seconds. Disconnect and retry.");
-                }
-            };
-            main.postDelayed(readyTimeout, READY_TIMEOUT_MS);
+            sendActivityState(lifecycle.activity());
+            report((retry ? "Window attachment refreshed" : "Window attachment sent")
+                    + " (API " + apiVersion + "); waiting for Google callback.");
+            armReadyTimeout();
         } catch (RemoteException | RuntimeException e) {
             fail("Window attachment", e);
         }
     }
 
-    private void setActivityState(int state) {
-        if (activityState == state) return;
-        activityState = state;
-        if (!attached) return;
-        try {
-            sendActivityState();
-        } catch (RemoteException | RuntimeException e) {
-            fail("Lifecycle update", e);
-        }
-    }
-
-    private void sendActivityState() throws RemoteException {
-        if (apiVersion >= 4) overlay.setActivityState(activityState);
-        else if ((activityState & 2) != 0) overlay.onResume();
+    private void sendActivityState(int state) throws RemoteException {
+        Log.d(TAG, "send activity state=" + state + " generation=" + generation);
+        if (apiVersion >= 4) overlay.setActivityState(state);
+        else if ((state & OverlayLifecycle.RESUMED) != 0) overlay.onResume();
         else overlay.onPause();
     }
 
+    private void acceptStatus(SessionCallback from, int status) {
+        if (callback != from || !lifecycle.attached()) {
+            Log.d(TAG, "Ignoring stale status callback generation=" + from.generation);
+            return;
+        }
+        lifecycle.status(status);
+        if (lifecycle.ready()) clearReadyTimeout();
+        else if (readyTimeout == null) armReadyTimeout();
+        report("Overlay callback status: " + status
+                + (lifecycle.ready() ? " (ready)" : " (not ready)"));
+    }
+
+    private void acceptScroll(SessionCallback from, float progress) {
+        if (callback != from || !lifecycle.attached()) return;
+        // Log endpoints only, not every animation frame.
+        if (progress <= 0f || progress >= 1f) Log.d(TAG, "scroll endpoint=" + progress);
+        listener.onScroll(progress);
+    }
+
     void open() {
-        if (!attached || !OverlayProtocol.isAvailable(serviceState)) return;
+        if (!lifecycle.ready()) return;
         try {
+            Log.d(TAG, "openOverlay generation=" + generation);
             overlay.openOverlay(ANIMATE);
             report("Open Discover requested; waiting for overlay scroll callback.");
         } catch (RemoteException | RuntimeException e) {
@@ -167,46 +208,78 @@ final class NativeOverlaySession {
     }
 
     void close() {
-        if (!attached) return;
+        if (!lifecycle.attached()) return;
         try {
+            Log.d(TAG, "closeOverlay generation=" + generation);
             overlay.closeOverlay(ANIMATE);
-            report("Close Discover requested.");
+            report("Close Discover requested; keeping attachment.");
         } catch (RemoteException | RuntimeException e) {
             fail("Close Discover", e);
         }
     }
 
+    /** Explicit diagnostic teardown or real Activity destruction. */
     void disconnect(boolean changingConfigurations) {
         detach(changingConfigurations);
         overlay = null;
         report("No attached overlay.");
     }
 
-    private void detach(boolean changingConfigurations) {
-        clearReadyTimeout();
-        boolean wasAttached = attached;
-        attached = false;
-        callback = null;
-        serviceState = 0;
-        if (wasAttached && overlay != null) {
-            try {
-                overlay.closeOverlay(0);
-            } catch (RemoteException | RuntimeException ignored) {
-                // Still attempt to detach if the close failed.
-            }
-            try {
-                overlay.windowDetached(changingConfigurations);
-            } catch (RemoteException | RuntimeException ignored) {
-                // The remote service might already have died.
-            }
-        }
-        listener.onScroll(0);
+    /** A dead or replaced service cannot be told to detach; invalidate locally. */
+    void connectionLost() {
+        invalidateAttachment();
+        overlay = null;
         report("No attached overlay.");
     }
 
+    private void detach(boolean changingConfigurations) {
+        boolean wasAttached = lifecycle.attached();
+        // Retire the callback before sending anything; a stale queued callback
+        // cannot re-enable the buttons after a detach.
+        invalidateAttachment();
+        if (wasAttached && overlay != null) {
+            try {
+                if (lifecycle.activity() != 0) sendActivityState(0);
+            } catch (RemoteException | RuntimeException e) {
+                Log.w(TAG, "Unable to mark window inactive", e);
+            }
+            try {
+                Log.d(TAG, "windowDetached generation=" + generation
+                        + " configuration=" + changingConfigurations);
+                overlay.windowDetached(changingConfigurations);
+            } catch (RemoteException | RuntimeException e) {
+                Log.w(TAG, "Window detach failed", e);
+            }
+        }
+        report("No attached overlay.");
+    }
+
+    private void invalidateAttachment() {
+        clearReadyTimeout();
+        lifecycle.detach();
+        if (callback != null) callback.owner.clear();
+        callback = null;
+        listener.onScroll(0);
+    }
+
     private void fail(String operation, Exception error) {
+        Log.w(TAG, operation + " failed", error);
         disconnect(false);
-        report(operation + " failed: " + error.getClass().getSimpleName());
+        report(operation + " failed: " + error.getClass().getSimpleName()
+                + ". Press Test connection to retry.");
+    }
+
+    private void armReadyTimeout() {
+        clearReadyTimeout();
+        if (!lifecycle.waiting()) return;
+        final SessionCallback expected = callback;
+        readyTimeout = () -> {
+            readyTimeout = null;
+            if (callback == expected && lifecycle.waiting()) {
+                report("No ready callback after 15 seconds in foreground. Press Test connection to refresh.");
+            }
+        };
+        main.postDelayed(readyTimeout, READY_TIMEOUT_MS);
     }
 
     private void clearReadyTimeout() {
@@ -217,7 +290,35 @@ final class NativeOverlaySession {
     }
 
     private void report(String message) {
-        listener.onOverlayState(message,
-                attached && OverlayProtocol.isAvailable(serviceState), attached);
+        Log.d(TAG, message);
+        listener.onOverlayState(message, lifecycle.ready(), lifecycle.attached());
+    }
+
+    /** A remote peer holding an old callback cannot retain an Activity. */
+    private static final class SessionCallback extends ILauncherOverlayCallback.Stub {
+        final WeakReference<NativeOverlaySession> owner;
+        final int expectedUid;
+        final int generation;
+
+        SessionCallback(NativeOverlaySession session, int uid, int generation) {
+            owner = new WeakReference<>(session);
+            expectedUid = uid;
+            this.generation = generation;
+        }
+
+        @Override public void overlayStatusChanged(int status) {
+            if (Binder.getCallingUid() != expectedUid) {
+                Log.w(TAG, "Rejected status callback from unexpected UID");
+                return;
+            }
+            NativeOverlaySession session = owner.get();
+            if (session != null) session.main.post(() -> session.acceptStatus(this, status));
+        }
+
+        @Override public void overlayScrollChanged(float progress) {
+            if (Binder.getCallingUid() != expectedUid || !Float.isFinite(progress)) return;
+            NativeOverlaySession session = owner.get();
+            if (session != null) session.main.post(() -> session.acceptScroll(this, progress));
+        }
     }
 }

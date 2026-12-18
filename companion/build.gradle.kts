@@ -10,20 +10,37 @@ android {
         applicationId = "com.supernova.discover.companion"
         minSdk = 28
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.1.0-alpha2"
+        versionCode = 3
+        versionName = "0.1.0-alpha3"
     }
 
     buildFeatures {
         aidl = true
     }
 
-    // CI probe APK: not debuggable, signed with a temporary build key.
-    // Never use the temporary signing key for a public/stable release.
+    // Persistent development key is injected by CI or the local developer.
+    // When absent, use the temporary debug key for diagnostic APKs only.
+    val signingStore = System.getenv("COMPANION_SIGNING_STORE")
+    val signingPassword = System.getenv("COMPANION_SIGNING_PASSWORD")
+    require((signingStore == null) == (signingPassword == null)) {
+        "Set both COMPANION_SIGNING_STORE and COMPANION_SIGNING_PASSWORD"
+    }
+    if (signingStore != null) {
+        signingConfigs.create("persistentProbe") {
+            storeFile = file(signingStore)
+            storeType = "PKCS12"
+            storePassword = signingPassword
+            keyAlias = "companion"
+            keyPassword = signingPassword
+        }
+    }
+
     buildTypes {
         create("probe") {
             initWith(getByName("release"))
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(
+                if (signingStore != null) "persistentProbe" else "debug"
+            )
             isDebuggable = false
             isMinifyEnabled = false
         }

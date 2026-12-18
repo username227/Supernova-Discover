@@ -13,12 +13,14 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.Process;
 import android.os.RemoteException;
+import android.util.Log;
 
 /**
  * Native overlay eligibility probe. All state belongs to the main thread.
  * No root command, network operation, touch capture or raw Binder forwarding.
  */
 final class NativeOverlayProbe {
+    private static final String TAG = "DiscoverProbe";
     private static final String GOOGLE = "com.google.android.googlequicksearchbox";
     private static final String ACTION = "com.android.launcher3.WINDOW_OVERLAY";
     private static final String DESCRIPTOR =
@@ -42,7 +44,11 @@ final class NativeOverlayProbe {
         this.context = context.getApplicationContext();
     }
 
-    void start(Listener listener) {
+    boolean isBound() { return connection != null; }
+
+    void start(Listener listener) { start(listener, false); }
+
+    void start(Listener listener, boolean keepAlive) {
         requireMain();
         stop();
         this.listener = listener;
@@ -117,7 +123,16 @@ final class NativeOverlayProbe {
 
             @Override public void onServiceDisconnected(ComponentName name) {
                 if (connection == this) {
-                    finish(ProbeStatus.DISCONNECTED, "Google disconnected.");
+                    if (keepAlive) {
+                        report(ProbeStatus.CONNECTING, "Google disconnected; waiting for Android to reconnect.");
+                        clearTimeout();
+                        timeout = () -> {
+                            if (connection == this) finish(ProbeStatus.TIMEOUT, "Google reconnection timed out.");
+                        };
+                        main.postDelayed(timeout, TIMEOUT_MS);
+                    } else {
+                        finish(ProbeStatus.DISCONNECTED, "Google disconnected.");
+                    }
                 }
             }
         };
@@ -149,6 +164,7 @@ final class NativeOverlayProbe {
         connection = null;
         listener = null;
         if (old != null) {
+            Log.d(TAG, "unbindService");
             try {
                 context.unbindService(old);
             } catch (IllegalArgumentException ignored) {
@@ -170,6 +186,7 @@ final class NativeOverlayProbe {
     }
 
     private void report(int code, String message) {
+        Log.d(TAG, "connection status=" + code + " " + message);
         if (listener != null) listener.onStatus(code, message);
     }
 
