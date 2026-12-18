@@ -164,6 +164,7 @@ class LauncherActivity :
     private lateinit var search: SearchController
     private lateinit var feed: FeedController
     private var discover: com.supernova.launcher.ui.DiscoverClient? = null
+    private var discoverWorkspaceMotion: com.supernova.launcher.ui.DiscoverWorkspaceMotion? = null
     // Swipe-up drawer pull (a finger-tracking open): armed on a down
     // that may become a swipe-up, active once it does. See trackDrawerPull.
     private var drawerPullArmed = false
@@ -1015,6 +1016,8 @@ class LauncherActivity :
     override fun onDestroy() {
         discover?.destroy()
         discover = null
+        discoverWorkspaceMotion?.release()
+        discoverWorkspaceMotion = null
         liveLaunchers.removeAll { it.get() == null || it.get() === this }
         // A recreate (a theme flip, an accent change) can come with the feed
         // showing; its media and calendar listeners are registered with the
@@ -1878,7 +1881,13 @@ class LauncherActivity :
         }
 
     private fun setupFeed() {
-        discover = com.supernova.launcher.ui.DiscoverClient(this)
+        val workspaceMotion = com.supernova.launcher.ui.DiscoverWorkspaceMotion(
+            binding.root,
+            listOf(binding.workspacePager, binding.dockBar, binding.pageIndicator,
+                binding.dockSwipeIndicator, binding.desktopSearchBar, binding.desktopSearchWidget)
+        )
+        discoverWorkspaceMotion = workspaceMotion
+        discover = com.supernova.launcher.ui.DiscoverClient(this, workspaceMotion::applyProgress)
         feed = FeedController(
             discover = discover,
             binding = binding,

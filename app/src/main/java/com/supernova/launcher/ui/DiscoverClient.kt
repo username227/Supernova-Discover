@@ -19,7 +19,10 @@ import com.supernova.discover.companion.IDiscoverOverlayCallback
 import com.supernova.launcher.R
 
 /** Owns only the launcher side of the authenticated, typed companion connection. */
-class DiscoverClient(private val activity: Activity) {
+class DiscoverClient(
+    private val activity: Activity,
+    private val onWorkspaceProgress: (Float) -> Unit = {}
+) {
     private val decor = activity.window.decorView
     private var remote: IDiscoverOverlay? = null
     private var connection: ServiceConnection? = null
@@ -29,6 +32,8 @@ class DiscoverClient(private val activity: Activity) {
     private var ready = false
     private var protocolVersion = 0
     private var scrolling = false
+    // Google's reported position is authoritative, including its settle animation.
+    private var overlayProgress = 0f
     var isOpen = false
         private set
 
@@ -51,12 +56,14 @@ class DiscoverClient(private val activity: Activity) {
         activityState = activityState or 1
         if (enabled && connection == null) connect()
         sendState()
+        renderWorkspaceProgress()
     }
 
     fun onResume() {
         activityState = activityState or 3
         if (enabled && connection == null) connect()
         sendState()
+        renderWorkspaceProgress()
     }
 
     fun onPause() {
@@ -68,6 +75,7 @@ class DiscoverClient(private val activity: Activity) {
     fun onStop() {
         activityState = 0
         sendState()
+        renderWorkspaceProgress()
     }
 
     fun destroy() {
@@ -145,6 +153,7 @@ class DiscoverClient(private val activity: Activity) {
                                 if (!value) {
                                     isOpen = false
                                     scrolling = false
+                                    resetWorkspaceProgress()
                                 }
                                 Log.d(TAG, message)
                             }
@@ -153,7 +162,12 @@ class DiscoverClient(private val activity: Activity) {
                     override fun onScroll(progress: Float) {
                         if (Binder.getCallingUid() != uid || !progress.isFinite()) return
                         activity.runOnUiThread {
-                            if (callback === this && ready && !scrolling) isOpen = progress > 0f
+                            if (callback === this && ready && enabled) {
+                                overlayProgress = progress.coerceIn(0f, 1f)
+                                // Do not let partial scroll callbacks steal the active touch stream.
+                                if (!scrolling) isOpen = overlayProgress > 0f
+                                renderWorkspaceProgress()
+                            }
                         }
                     }
                 }
@@ -200,7 +214,17 @@ class DiscoverClient(private val activity: Activity) {
         call { service.setActivityState(client, activityState) }
     }
 
+    private fun renderWorkspaceProgress() {
+        onWorkspaceProgress(if (enabled && ready && (activityState and 1) != 0) overlayProgress else 0f)
+    }
+
+    private fun resetWorkspaceProgress() {
+        overlayProgress = 0f
+        renderWorkspaceProgress()
+    }
+
     private fun detach() {
+        resetWorkspaceProgress()
         val client = callback ?: return
         val service = remote ?: return
         // Don't recurse through disconnect on a failed teardown.
@@ -218,6 +242,7 @@ class DiscoverClient(private val activity: Activity) {
         callback = null
         ready = false
         isOpen = false
+        resetWorkspaceProgress()
     }
 
     private fun disconnect() {
