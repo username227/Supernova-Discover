@@ -21,10 +21,12 @@ final class NativeOverlaySession {
     private static final int CLIENT_FEED = 1;
     private static final int ANIMATE = 1;
     private static final long READY_TIMEOUT_MS = 15_000;
+    private static final long SCROLL_TIMEOUT_MS = 2_000;
 
     interface Listener {
         void onOverlayState(String message, boolean canOpen, boolean canClose);
         void onScroll(float progress);
+        default void onUnresponsive(String reason) {}
     }
 
     interface WindowSource {
@@ -43,6 +45,8 @@ final class NativeOverlaySession {
     private int generation;
     private boolean scrolling;
     private Runnable readyTimeout;
+    private Runnable scrollTimeout;
+    private final OverlayRecovery.Gesture gesture = new OverlayRecovery.Gesture();
 
     NativeOverlaySession(WindowSource source, Listener listener) {
         this.source = source;
@@ -95,6 +99,7 @@ final class NativeOverlaySession {
         lifecycle.pause();
         activityChanged("onPause", before);
         clearReadyTimeout();
+        cancelScrollWatch();
     }
 
     void onStop() {
@@ -103,6 +108,7 @@ final class NativeOverlaySession {
         lifecycle.stop();
         activityChanged("onStop", before);
         clearReadyTimeout();
+        cancelScrollWatch();
         // An ordinary stop does not destroy the window or service binding.
     }
 
@@ -194,6 +200,8 @@ final class NativeOverlaySession {
         if (callback != from || !lifecycle.attached()) return;
         // Log endpoints only, not every animation frame.
         if (progress <= 0f || progress >= 1f) Log.d(TAG, "scroll endpoint=" + progress);
+        gesture.progress(progress);
+        if (progress > 0f) clearScrollTimeout();
         listener.onScroll(progress);
     }
 
@@ -202,6 +210,8 @@ final class NativeOverlaySession {
     void startScroll() {
         if (scrolling || !lifecycle.ready() || lifecycle.activity() != 3) return;
         try {
+            cancelScrollWatch();
+            gesture.start();
             overlay.startScroll();
             scrolling = true;
             Log.d(TAG, "startScroll generation=" + generation);
@@ -228,6 +238,8 @@ final class NativeOverlaySession {
             if (open) overlay.openOverlay(ANIMATE);
             else overlay.closeOverlay(ANIMATE);
             Log.d(TAG, "endScroll open=" + open + " generation=" + generation);
+            if (gesture.commit(open)) armScrollTimeout();
+            else clearScrollTimeout();
         } catch (RemoteException | RuntimeException e) {
             fail("Finish Discover scroll", e);
         }
@@ -237,8 +249,11 @@ final class NativeOverlaySession {
         if (!lifecycle.ready()) return;
         if (scrolling) { finishScroll(true); return; }
         try {
+            cancelScrollWatch();
+            gesture.start();
             Log.d(TAG, "openOverlay generation=" + generation);
             overlay.openOverlay(ANIMATE);
+            if (gesture.commit(true)) armScrollTimeout();
             report("Open Discover requested; waiting for overlay scroll callback.");
         } catch (RemoteException | RuntimeException e) {
             fail("Open Discover", e);
@@ -246,6 +261,7 @@ final class NativeOverlaySession {
     }
 
     void close() {
+        cancelScrollWatch();
         if (!lifecycle.attached()) return;
         if (scrolling) { finishScroll(false); return; }
         try {
@@ -301,6 +317,7 @@ final class NativeOverlaySession {
 
     private void invalidateAttachment() {
         clearReadyTimeout();
+        cancelScrollWatch();
         scrolling = false;
         lifecycle.detach();
         if (callback != null) callback.owner.clear();
@@ -312,7 +329,8 @@ final class NativeOverlaySession {
         Log.w(TAG, operation + " failed", error);
         disconnect(false);
         report(operation + " failed: " + error.getClass().getSimpleName()
-                + ". Press Test connection to retry.");
+                + ". Scheduling recovery if foreground.");
+        listener.onUnresponsive(operation + " failed");
     }
 
     private void armReadyTimeout() {
@@ -322,10 +340,36 @@ final class NativeOverlaySession {
         readyTimeout = () -> {
             readyTimeout = null;
             if (callback == expected && lifecycle.waiting()) {
-                report("No ready callback after 15 seconds in foreground. Press Test connection to refresh.");
+                report("No ready callback after 15 seconds in foreground.");
+                listener.onUnresponsive("Readiness timeout");
             }
         };
         main.postDelayed(readyTimeout, READY_TIMEOUT_MS);
+    }
+
+    private void armScrollTimeout() {
+        clearScrollTimeout();
+        final SessionCallback expected = callback;
+        scrollTimeout = () -> {
+            scrollTimeout = null;
+            if (callback == expected && lifecycle.activity() == 3 && gesture.waiting()) {
+                gesture.cancel();
+                listener.onUnresponsive("Committed open received no positive scroll callback");
+            }
+        };
+        main.postDelayed(scrollTimeout, SCROLL_TIMEOUT_MS);
+    }
+
+    private void clearScrollTimeout() {
+        if (scrollTimeout != null) {
+            main.removeCallbacks(scrollTimeout);
+            scrollTimeout = null;
+        }
+    }
+
+    private void cancelScrollWatch() {
+        clearScrollTimeout();
+        gesture.cancel();
     }
 
     private void clearReadyTimeout() {

@@ -10,8 +10,8 @@ android {
         applicationId = "com.supernova.discover.companion"
         minSdk = 28
         targetSdk = 36
-        versionCode = 6
-        versionName = "0.1.0-alpha6"
+        versionCode = 9
+        versionName = "0.1.0-alpha9"
     }
 
     buildFeatures {

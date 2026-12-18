@@ -37,6 +37,8 @@ final class NativeOverlayProbe {
     private final Context context;
     private final Handler main = new Handler(Looper.getMainLooper());
     private ServiceConnection connection;
+    private ServiceConnection priorityConnection;
+    private Intent boundIntent;
     private Runnable timeout;
     private Listener listener;
 
@@ -137,15 +139,19 @@ final class NativeOverlayProbe {
             }
         };
         connection = pending;
+        boundIntent = intent;
         try {
-            if (!context.bindService(intent, pending, Context.BIND_AUTO_CREATE)) {
+            if (!context.bindService(intent, pending, Context.BIND_AUTO_CREATE
+                    | (keepAlive ? Context.BIND_WAIVE_PRIORITY : 0))) {
                 connection = null;
+                boundIntent = null;
                 try { context.unbindService(pending); } catch (IllegalArgumentException ignored) {}
                 report(ProbeStatus.SERVICE_UNAVAILABLE, "Android refused to bind to the overlay service.");
                 return;
             }
         } catch (RuntimeException e) {
             connection = null;
+            boundIntent = null;
             report(ProbeStatus.ERROR, "Binding failed: " + e.getClass().getSimpleName());
             return;
         }
@@ -157,9 +163,51 @@ final class NativeOverlayProbe {
         main.postDelayed(timeout, TIMEOUT_MS);
     }
 
+    /** Optional foreground priority binding; only the primary delivers a Binder. */
+    void setForegroundPriority(boolean foreground) {
+        requireMain();
+        if (!foreground) {
+            releasePriority();
+            return;
+        }
+        if (connection == null || boundIntent == null || priorityConnection != null) return;
+        ServiceConnection candidate = new ServiceConnection() {
+            @Override public void onServiceConnected(ComponentName name, IBinder binder) {}
+            @Override public void onServiceDisconnected(ComponentName name) {}
+            @Override public void onBindingDied(ComponentName name) {
+                if (priorityConnection == this) releasePriority();
+            }
+            @Override public void onNullBinding(ComponentName name) {
+                if (priorityConnection == this) releasePriority();
+            }
+        };
+        priorityConnection = candidate;
+        try {
+            if (!context.bindService(boundIntent, candidate,
+                    Context.BIND_AUTO_CREATE | Context.BIND_IMPORTANT)) {
+                releasePriority();
+                Log.w(TAG, "Foreground priority bind refused; retaining primary");
+            } else Log.d(TAG, "Foreground priority binding acquired");
+        } catch (RuntimeException e) {
+            releasePriority();
+            Log.w(TAG, "Foreground priority bind failed; retaining primary", e);
+        }
+    }
+
+    private void releasePriority() {
+        ServiceConnection old = priorityConnection;
+        priorityConnection = null;
+        if (old != null) {
+            try { context.unbindService(old); } catch (IllegalArgumentException ignored) {}
+            Log.d(TAG, "Foreground priority binding released");
+        }
+    }
+
     void stop() {
         requireMain();
         clearTimeout();
+        releasePriority();
+        boundIntent = null;
         ServiceConnection old = connection;
         connection = null;
         listener = null;
