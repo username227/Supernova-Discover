@@ -7,7 +7,7 @@ provider. The launcher remains unchanged.
 
 From the repository root:
 
-    ./gradlew :companion:testProbeUnitTest :companion:assembleProbe
+    ./gradlew :companion:testDebugUnitTest :companion:assembleProbe
 
 The `probe` APK is non-debuggable and uses the build machine's temporary
 debug signing key. The APK is not a stable release; builds from another
