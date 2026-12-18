@@ -10,4 +10,8 @@ interface IDiscoverOverlay {
     void open(in IDiscoverOverlayCallback owner);
     void close(in IDiscoverOverlayCallback owner);
     void detach(in IDiscoverOverlayCallback owner, boolean changingConfigurations);
+    // Protocol 2: appended methods preserve protocol-1 transaction IDs.
+    void startScroll(in IDiscoverOverlayCallback owner);
+    void updateScroll(in IDiscoverOverlayCallback owner, float progress);
+    void finishScroll(in IDiscoverOverlayCallback owner, boolean open);
 }

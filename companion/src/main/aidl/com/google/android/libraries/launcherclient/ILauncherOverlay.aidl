@@ -12,6 +12,9 @@ import android.view.WindowManager.LayoutParams;
 import com.google.android.libraries.launcherclient.ILauncherOverlayCallback;
 
 interface ILauncherOverlay {
+    oneway void startScroll() = 0;
+    oneway void onScroll(float progress) = 1;
+    oneway void endScroll() = 2;
     oneway void windowAttached(in LayoutParams params, in ILauncherOverlayCallback callback, int options) = 3;
     oneway void windowDetached(boolean changingConfigurations) = 4;
     oneway void closeOverlay(int flags) = 5;

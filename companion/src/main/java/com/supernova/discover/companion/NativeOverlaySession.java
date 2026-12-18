@@ -41,6 +41,7 @@ final class NativeOverlaySession {
     private int apiVersion;
     private int serviceUid;
     private int generation;
+    private boolean scrolling;
     private Runnable readyTimeout;
 
     NativeOverlaySession(WindowSource source, Listener listener) {
@@ -89,6 +90,7 @@ final class NativeOverlaySession {
     }
 
     void onPause() {
+        finishScroll(false);
         int before = lifecycle.activity();
         lifecycle.pause();
         activityChanged("onPause", before);
@@ -96,6 +98,7 @@ final class NativeOverlaySession {
     }
 
     void onStop() {
+        finishScroll(false);
         int before = lifecycle.activity();
         lifecycle.stop();
         activityChanged("onStop", before);
@@ -176,6 +179,10 @@ final class NativeOverlaySession {
             Log.d(TAG, "Ignoring stale status callback generation=" + from.generation);
             return;
         }
+        if (!OverlayProtocol.isAvailable(status)) {
+            finishScroll(false);
+            if (callback != from || !lifecycle.attached()) return;
+        }
         lifecycle.status(status);
         if (lifecycle.ready()) clearReadyTimeout();
         else if (readyTimeout == null) armReadyTimeout();
@@ -190,8 +197,45 @@ final class NativeOverlaySession {
         listener.onScroll(progress);
     }
 
+    // The authenticated launcher owns the touch stream. Google owns the
+    // native overlay animation; send only a bounded fraction of window width.
+    void startScroll() {
+        if (scrolling || !lifecycle.ready() || lifecycle.activity() != 3) return;
+        try {
+            overlay.startScroll();
+            scrolling = true;
+            Log.d(TAG, "startScroll generation=" + generation);
+        } catch (RemoteException | RuntimeException e) {
+            fail("Start Discover scroll", e);
+        }
+    }
+
+    void updateScroll(float progress) {
+        if (!scrolling || !lifecycle.ready() || !Float.isFinite(progress)) return;
+        try {
+            overlay.onScroll(Math.max(0f, Math.min(1f, progress)));
+        } catch (RemoteException | RuntimeException e) {
+            fail("Update Discover scroll", e);
+        }
+    }
+
+    void finishScroll(boolean open) {
+        if (!scrolling) return;
+        scrolling = false;
+        try {
+            // End the native interaction before requesting its final position.
+            overlay.endScroll();
+            if (open) overlay.openOverlay(ANIMATE);
+            else overlay.closeOverlay(ANIMATE);
+            Log.d(TAG, "endScroll open=" + open + " generation=" + generation);
+        } catch (RemoteException | RuntimeException e) {
+            fail("Finish Discover scroll", e);
+        }
+    }
+
     void open() {
         if (!lifecycle.ready()) return;
+        if (scrolling) { finishScroll(true); return; }
         try {
             Log.d(TAG, "openOverlay generation=" + generation);
             overlay.openOverlay(ANIMATE);
@@ -203,6 +247,7 @@ final class NativeOverlaySession {
 
     void close() {
         if (!lifecycle.attached()) return;
+        if (scrolling) { finishScroll(false); return; }
         try {
             Log.d(TAG, "closeOverlay generation=" + generation);
             overlay.closeOverlay(ANIMATE);
@@ -227,6 +272,12 @@ final class NativeOverlaySession {
     }
 
     private void detach(boolean changingConfigurations) {
+        // Best effort on teardown; never recursively fail/disconnect.
+        if (scrolling && overlay != null) {
+            scrolling = false;
+            try { overlay.endScroll(); overlay.closeOverlay(ANIMATE); }
+            catch (RemoteException | RuntimeException e) { Log.w(TAG, "Scroll teardown failed", e); }
+        }
         boolean wasAttached = lifecycle.attached();
         // Retire the callback before sending anything; a stale queued callback
         // cannot re-enable the buttons after a detach.
@@ -250,6 +301,7 @@ final class NativeOverlaySession {
 
     private void invalidateAttachment() {
         clearReadyTimeout();
+        scrolling = false;
         lifecycle.detach();
         if (callback != null) callback.owner.clear();
         callback = null;

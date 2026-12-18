@@ -100,6 +100,8 @@ class FeedController(
         discover != null && viewModel.state.value.prefs.feedGoogleDiscover
     private var googleDrag = false
     private var googleDistance = 0f
+    private var googleInteractive = false
+    private var googleCancelled = false
 
     private var ui: ViewFeedPaneBinding? = null
     private var shown = false
@@ -269,7 +271,10 @@ class FeedController(
                 pullTracking = false
                 closeTracking = false
                 dragging = false
+                if (googleDrag && googleInteractive) discover?.finishScroll(false)
                 googleDrag = false
+                googleInteractive = false
+                googleCancelled = false
                 recycleVelocityTracker()
                 val prefs = viewModel.state.value.prefs
                 if (!prefs.feedEnabled) return TouchResult.PASS
@@ -290,6 +295,10 @@ class FeedController(
             MotionEvent.ACTION_POINTER_DOWN -> {
                 // A second finger is a pinch or a two-finger gesture, never
                 // a page pull.
+                if (googleDrag && dragging) {
+                    googleCancelled = true
+                    if (googleInteractive) discover?.finishScroll(false)
+                }
                 if (!dragging) stopTracking()
                 return if (dragging) TouchResult.CONSUMED else TouchResult.PASS
             }
@@ -340,6 +349,10 @@ class FeedController(
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 if (dragging) {
+                    if (googleDrag && ev.actionMasked == MotionEvent.ACTION_UP && !googleCancelled) {
+                        velocityTracker?.addMovement(ev)
+                        dragTo(ev.x)
+                    }
                     settle(cancelled = ev.actionMasked == MotionEvent.ACTION_CANCEL)
                     return TouchResult.CONSUMED
                 }
@@ -348,6 +361,17 @@ class FeedController(
             }
         }
         return if (dragging) TouchResult.CONSUMED else TouchResult.PASS
+    }
+
+    /** A paused launcher may never receive the lift of a native Discover pull. */
+    fun cancelDiscoverDrag() {
+        if (!googleDrag) return
+        if (googleInteractive) discover?.finishScroll(false)
+        googleDrag = false
+        googleInteractive = false
+        googleCancelled = false
+        dragging = false
+        stopTracking()
     }
 
     private fun stopTracking() {
@@ -365,6 +389,8 @@ class FeedController(
         if (googleSelected) {
             googleDrag = true
             googleDistance = currentX - downX
+            googleInteractive = discover?.startScroll() == true
+            if (googleInteractive) discover?.updateScroll(DiscoverDragPolicy.progress(googleDistance, paneWidth()))
             return
         }
         val pane = ensureInflated().root
@@ -381,7 +407,10 @@ class FeedController(
 
     private fun dragTo(x: Float) {
         if (googleDrag) {
-            googleDistance = x - downX
+            if (!googleCancelled) {
+                googleDistance = x - downX
+                if (googleInteractive) discover?.updateScroll(DiscoverDragPolicy.progress(googleDistance, paneWidth()))
+            }
             return
         }
         val pane = ui?.root ?: return
@@ -402,10 +431,12 @@ class FeedController(
         recycleVelocityTracker()
         if (googleDrag) {
             googleDrag = false
-            if (!cancelled && (xVelocity > minFlingVelocity ||
-                    (xVelocity >= -minFlingVelocity && googleDistance > paneWidth() / 2f))) {
-                discover?.open()
-            }
+            val open = DiscoverDragPolicy.shouldOpen(googleDistance, paneWidth(), xVelocity,
+                minFlingVelocity.toFloat(), cancelled || googleCancelled)
+            if (googleInteractive) discover?.finishScroll(open)
+            else if (open) discover?.open()
+            googleInteractive = false
+            googleCancelled = false
             return
         }
         if (pane == null) return

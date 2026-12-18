@@ -1,7 +1,7 @@
-# Supernova Discover Companion — alpha5
+# Supernova Discover Companion — alpha6
 
 The optional headless companion provides the native Google Discover overlay to
-the matching alpha4 launcher. It has no launcher Activity or Internet permission.
+the matching alpha6 launcher. It has no launcher Activity or Internet permission.
 The Google app supplies the feed. Magisk installs the companion as a normal
 system app, without privileged permission grants or boot scripts.
 
@@ -12,11 +12,11 @@ outer artifact archive first). Install it in the Magisk app and reboot.
 If upgrading from a manually systemized copy, remove only that old companion
 and its associated whitelist from the old systemization module first. Never
 disable unrelated apps or remove the whole Lucky Patcher module.
-Use the existing alpha4 launcher signed with the same certificate.
+Use the alpha6 launcher signed with the same certificate.
 Check `adb shell pm path com.supernova.discover.companion` and
-`adb shell dumpsys package com.supernova.discover.companion` for version 5
-and the system path. Enable Discover in launcher feed settings; test repeated
-open/close, Home/Back, resume, and switching feed providers. Logs:
+`adb shell dumpsys package com.supernova.discover.companion` for version 6
+and the system path. Enable Discover in launcher feed settings; test slow drags, partial cancellation, short flings, reversal, multitouch,
+Home during drag, and repeated open/close, Home/Back, resume, and switching feed providers. Logs:
 `adb logcat -v threadtime -s DiscoverProbe:D SupernovaDiscover:D`.
 
 Future updates install a new ZIP under the same Magisk module ID; reboot.
@@ -29,11 +29,9 @@ the persistent repository signing secrets COMPANION_KEYSTORE_B64 and
 COMPANION_KEYSTORE_PASSWORD, never committing the private key.
 Local builds use COMPANION_SIGNING_STORE and COMPANION_SIGNING_PASSWORD.
 Run `./gradlew :companion:testDebugUnitTest :companion:assembleProbe`.
-The Magisk build checks expected signing certificate, package/version, absence
-of launcher activity and Internet permission; the launcher is not rebuilt.
+CI builds both APKs with the same key and checks package/version, companion headlessness and absence of Internet permission in both.
 
-The service API, signature authentication, lifecycle and overlay callback
-behavior remain unchanged from alpha4. The old probe service is retained for
+Protocol 2 adds authenticated start, progress and finish scroll calls; the original open/close API remains. Install the alpha6 launcher before the companion module (alpha6 launcher supports protocol 1 fallback). Alpha4 launcher requires protocol 1. The old probe service is retained for
 compatibility, but no diagnostic screen is exposed.
 
 ## Source provenance
@@ -60,4 +58,4 @@ compatible with the existing Google interface and may change. No Google
 binary, standalone Lawnfeed, AIDL Bridge or legacy updater implementation is
 redistributed.
 
-Alpha4 launcher integration was tested on Android 17; alpha5 systemless installation requires its own on-device test.
+Alpha4 launcher integration was tested on Android 17; alpha6 systemless installation requires its own on-device test.

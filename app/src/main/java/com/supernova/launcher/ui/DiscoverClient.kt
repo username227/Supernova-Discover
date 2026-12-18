@@ -27,6 +27,8 @@ class DiscoverClient(private val activity: Activity) {
     private var enabled = false
     private var activityState = 0
     private var ready = false
+    private var protocolVersion = 0
+    private var scrolling = false
     var isOpen = false
         private set
 
@@ -58,6 +60,7 @@ class DiscoverClient(private val activity: Activity) {
     }
 
     fun onPause() {
+        finishScroll(false)
         activityState = activityState and 2.inv()
         sendState()
     }
@@ -85,10 +88,35 @@ class DiscoverClient(private val activity: Activity) {
     }
 
     fun close() {
+        if (scrolling) { finishScroll(false); return }
         val client = callback ?: return
         val service = remote ?: return
         call { service.close(client) }
         isOpen = false
+    }
+
+    /** False means the caller should retain the alpha4/5 release-to-open path. */
+    fun startScroll(): Boolean {
+        val client = callback ?: return false
+        val service = remote ?: return false
+        if (!enabled || !ready || protocolVersion < 2 || scrolling || isOpen || activityState != 3) return false
+        scrolling = call { service.startScroll(client) }
+        return scrolling
+    }
+
+    fun updateScroll(progress: Float) {
+        if (!scrolling || !progress.isFinite()) return
+        val client = callback ?: return
+        val service = remote ?: return
+        call { service.updateScroll(client, progress.coerceIn(0f, 1f)) }
+    }
+
+    fun finishScroll(open: Boolean) {
+        if (!scrolling) return
+        scrolling = false
+        val client = callback ?: return
+        val service = remote ?: return
+        if (call { service.finishScroll(client, open) }) isOpen = open
     }
 
     private fun connect() {
@@ -104,14 +132,20 @@ class DiscoverClient(private val activity: Activity) {
             override fun onServiceConnected(name: ComponentName, binder: IBinder) {
                 if (connection !== this) return
                 remote = IDiscoverOverlay.Stub.asInterface(binder)
-                if (!call { check(remote?.protocolVersion == 1) }) return
+                if (!call {
+                    protocolVersion = remote?.protocolVersion ?: 0
+                    check(protocolVersion in 1..2)
+                }) return
                 callback = object : IDiscoverOverlayCallback.Stub() {
                     override fun onState(value: Boolean, message: String) {
                         if (Binder.getCallingUid() != uid) return
                         activity.runOnUiThread {
                             if (callback === this) {
                                 ready = value
-                                if (!value) isOpen = false
+                                if (!value) {
+                                    isOpen = false
+                                    scrolling = false
+                                }
                                 Log.d(TAG, message)
                             }
                         }
@@ -119,7 +153,7 @@ class DiscoverClient(private val activity: Activity) {
                     override fun onScroll(progress: Float) {
                         if (Binder.getCallingUid() != uid || !progress.isFinite()) return
                         activity.runOnUiThread {
-                            if (callback === this && ready) isOpen = progress > 0f
+                            if (callback === this && ready && !scrolling) isOpen = progress > 0f
                         }
                     }
                 }
@@ -170,6 +204,8 @@ class DiscoverClient(private val activity: Activity) {
         val client = callback ?: return
         val service = remote ?: return
         // Don't recurse through disconnect on a failed teardown.
+        if (scrolling) runCatching { service.finishScroll(client, false) }
+        scrolling = false
         runCatching { service.detach(client, activity.isChangingConfigurations) }
         ready = false
         isOpen = false
@@ -177,6 +213,8 @@ class DiscoverClient(private val activity: Activity) {
 
     private fun clearRemote() {
         remote = null
+        scrolling = false
+        protocolVersion = 0
         callback = null
         ready = false
         isOpen = false

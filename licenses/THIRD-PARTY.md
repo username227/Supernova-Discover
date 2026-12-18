@@ -13,7 +13,7 @@ Copyright (c) 2024, Lawnchair
 Apache License 2.0; see [Lawnchair-Apache-2.0.txt](Lawnchair-Apache-2.0.txt).
 The two Google launcherclient AIDL interfaces in the companion are a reduced
 interoperability subset of the referenced declarations, with explicit
-transaction IDs and an explicit Bundle import. Names, types and wire ordering
+transaction IDs and an explicit Bundle import. Alpha6 also adds the three existing Google scroll transaction declarations (IDs 0–2). Names, types and wire ordering
 are preserved where required for compatibility. The session implementation
 uses the protocol and lifecycle behavior as reference, rather than importing
 Lawnchair's Java implementation. See companion/README.md for file-level links.

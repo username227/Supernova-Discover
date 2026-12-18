@@ -1153,6 +1153,7 @@ class LauncherActivity :
     }
 
     override fun onPause() {
+        if (::feed.isInitialized) feed.cancelDiscoverDrag()
         discover?.onPause()
         // Home pressed while a circle was still filling, say: that launch is
         // off. One already asked for carries on.

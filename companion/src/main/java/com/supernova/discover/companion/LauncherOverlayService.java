@@ -27,7 +27,7 @@ public final class LauncherOverlayService extends Service {
     private final IDiscoverOverlay.Stub binder = new IDiscoverOverlay.Stub() {
         @Override public int getProtocolVersion() {
             enforceLauncher();
-            return 1;
+            return 2;
         }
 
         @Override public void attach(WindowManager.LayoutParams window, Configuration config,
@@ -56,6 +56,23 @@ public final class LauncherOverlayService extends Service {
         @Override public void close(IDiscoverOverlayCallback client) {
             enforceLauncher();
             main.post(() -> { if (owns(client)) session.close(); });
+        }
+
+        @Override public void startScroll(IDiscoverOverlayCallback client) {
+            enforceLauncher();
+            main.post(() -> { if (owns(client) && activityState == 3) session.startScroll(); });
+        }
+
+        @Override public void updateScroll(IDiscoverOverlayCallback client, float progress) {
+            enforceLauncher();
+            if (!Float.isFinite(progress) || progress < 0f || progress > 1f)
+                throw new IllegalArgumentException("Invalid scroll progress");
+            main.post(() -> { if (owns(client)) session.updateScroll(progress); });
+        }
+
+        @Override public void finishScroll(IDiscoverOverlayCallback client, boolean open) {
+            enforceLauncher();
+            main.post(() -> { if (owns(client)) session.finishScroll(open); });
         }
 
         @Override public void detach(IDiscoverOverlayCallback client, boolean changing) {
