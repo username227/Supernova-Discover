@@ -29,7 +29,12 @@ final class NativeOverlaySession {
         void onScroll(float progress);
     }
 
-    private final Activity activity;
+    interface WindowSource {
+        WindowManager.LayoutParams params();
+        Configuration configuration();
+    }
+
+    private final WindowSource source;
     private final Listener listener;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final OverlayLifecycle lifecycle = new OverlayLifecycle();
@@ -41,7 +46,14 @@ final class NativeOverlaySession {
     private Runnable readyTimeout;
 
     NativeOverlaySession(Activity activity, Listener listener) {
-        this.activity = activity;
+        this(new WindowSource() {
+            @Override public WindowManager.LayoutParams params() { return activityParams(activity); }
+            @Override public Configuration configuration() { return activity.getResources().getConfiguration(); }
+        }, listener);
+    }
+
+    NativeOverlaySession(WindowSource source, Listener listener) {
+        this.source = source;
         this.listener = listener;
     }
 
@@ -112,7 +124,7 @@ final class NativeOverlaySession {
 
     private void attachIfReady() {
         if (overlay == null || lifecycle.attached() || !lifecycle.started()) return;
-        WindowManager.LayoutParams params = currentParams();
+        WindowManager.LayoutParams params = source.params();
         if (params == null) {
             report("Waiting for the diagnostic Activity window.");
             return;
@@ -122,7 +134,7 @@ final class NativeOverlaySession {
         exchangeWindow(params, false);
     }
 
-    private WindowManager.LayoutParams currentParams() {
+    private static WindowManager.LayoutParams activityParams(Activity activity) {
         View decor = activity.getWindow().getDecorView();
         if (!decor.isAttachedToWindow() || decor.getApplicationWindowToken() == null) return null;
         WindowManager.LayoutParams params = new WindowManager.LayoutParams();
@@ -142,7 +154,7 @@ final class NativeOverlaySession {
             attachIfReady();
             return true;
         }
-        WindowManager.LayoutParams params = currentParams();
+        WindowManager.LayoutParams params = source.params();
         if (params != null && lifecycle.started()) exchangeWindow(params, true);
         return true;
     }
@@ -155,7 +167,7 @@ final class NativeOverlaySession {
                 Bundle config = new Bundle();
                 config.putParcelable("layout_params", params);
                 config.putParcelable("configuration",
-                        new Configuration(activity.getResources().getConfiguration()));
+                        new Configuration(source.configuration()));
                 config.putInt("client_options", CLIENT_FEED);
                 overlay.windowAttached2(config, callback);
             } else {

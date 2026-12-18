@@ -1280,4 +1280,7 @@
     <string name="a11y_taller">Make taller</string>
     <string name="a11y_shorter">Make shorter</string>
     <string name="a11y_no_room">No free spot there</string>
+    <string name="feed_google_discover">Use Google Discover</string>
+    <string name="feed_google_discover_subtitle">Use the native Google feed instead of Supernova cards. Requires the matching system companion.</string>
+    <string name="discover_not_ready">Google Discover is not ready. Check the system companion.</string>
 </resources>

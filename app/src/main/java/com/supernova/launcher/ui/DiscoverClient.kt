@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package com.supernova.launcher.ui
+
+import android.app.Activity
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.os.Binder
+import android.os.IBinder
+import android.util.Log
+import android.view.View
+import android.view.WindowManager
+import android.widget.Toast
+import com.supernova.discover.companion.IDiscoverOverlay
+import com.supernova.discover.companion.IDiscoverOverlayCallback
+import com.supernova.launcher.R
+
+/** Owns only the launcher side of the authenticated, typed companion connection. */
+class DiscoverClient(private val activity: Activity) {
+    private val decor = activity.window.decorView
+    private var remote: IDiscoverOverlay? = null
+    private var connection: ServiceConnection? = null
+    private var callback: IDiscoverOverlayCallback? = null
+    private var enabled = false
+    private var activityState = 0
+    private var ready = false
+    var isOpen = false
+        private set
+
+    private val windowListener = object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(view: View) = attach()
+        override fun onViewDetachedFromWindow(view: View) = detach()
+    }
+
+    init {
+        decor.addOnAttachStateChangeListener(windowListener)
+    }
+
+    fun setEnabled(value: Boolean) {
+        if (value == enabled) return
+        enabled = value
+        if (value) connect() else disconnect()
+    }
+
+    fun onStart() {
+        activityState = activityState or 1
+        if (enabled && connection == null) connect()
+        sendState()
+    }
+
+    fun onResume() {
+        activityState = activityState or 3
+        if (enabled && connection == null) connect()
+        sendState()
+    }
+
+    fun onPause() {
+        activityState = activityState and 2.inv()
+        sendState()
+    }
+
+    fun onStop() {
+        activityState = 0
+        sendState()
+    }
+
+    fun destroy() {
+        enabled = false
+        decor.removeOnAttachStateChangeListener(windowListener)
+        disconnect()
+    }
+
+    fun open() {
+        val client = callback
+        val service = remote
+        if (!ready || service == null || client == null) {
+            if (enabled && connection == null) connect()
+            Toast.makeText(activity, R.string.discover_not_ready, Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (call { service.open(client) }) isOpen = true
+    }
+
+    fun close() {
+        val client = callback ?: return
+        val service = remote ?: return
+        call { service.close(client) }
+        isOpen = false
+    }
+
+    private fun connect() {
+        if (!enabled || connection != null) return
+        val pm = activity.packageManager
+        val pkg = COMPANION
+        if (pm.checkSignatures(activity.packageName, pkg) != PackageManager.SIGNATURE_MATCH) {
+            Log.w(TAG, "Companion missing or signed with a different certificate")
+            return
+        }
+        val uid = runCatching { pm.getApplicationInfo(pkg, 0).uid }.getOrNull() ?: return
+        val pending = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+                if (connection !== this) return
+                remote = IDiscoverOverlay.Stub.asInterface(binder)
+                if (!call { check(remote?.protocolVersion == 1) }) return
+                callback = object : IDiscoverOverlayCallback.Stub() {
+                    override fun onState(value: Boolean, message: String) {
+                        if (Binder.getCallingUid() != uid) return
+                        activity.runOnUiThread {
+                            if (callback === this) {
+                                ready = value
+                                if (!value) isOpen = false
+                                Log.d(TAG, message)
+                            }
+                        }
+                    }
+                    override fun onScroll(progress: Float) {
+                        if (Binder.getCallingUid() != uid || !progress.isFinite()) return
+                        activity.runOnUiThread {
+                            if (callback === this && ready) isOpen = progress > 0f
+                        }
+                    }
+                }
+                attach()
+            }
+            override fun onServiceDisconnected(name: ComponentName) {
+                if (connection === this) clearRemote()
+            }
+            override fun onBindingDied(name: ComponentName) {
+                if (connection === this) disconnect()
+            }
+            override fun onNullBinding(name: ComponentName) {
+                if (connection === this) disconnect()
+            }
+        }
+        connection = pending
+        val intent = Intent().setComponent(ComponentName(pkg, "$pkg.LauncherOverlayService"))
+        try {
+            if (!activity.bindService(intent, pending, Context.BIND_AUTO_CREATE)) {
+                disconnect()
+            }
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Unable to bind companion", e)
+            disconnect()
+        }
+    }
+
+    private fun attach() {
+        val client = callback ?: return
+        val service = remote ?: return
+        if (!decor.isAttachedToWindow) return
+        val params = WindowManager.LayoutParams().apply {
+            copyFrom(activity.window.attributes)
+            token = token ?: decor.applicationWindowToken
+            packageName = activity.packageName
+        }
+        if (params.token == null) return
+        if (call { service.attach(params, Configuration(activity.resources.configuration), client) }) sendState()
+    }
+
+    private fun sendState() {
+        val client = callback ?: return
+        val service = remote ?: return
+        call { service.setActivityState(client, activityState) }
+    }
+
+    private fun detach() {
+        val client = callback ?: return
+        val service = remote ?: return
+        // Don't recurse through disconnect on a failed teardown.
+        runCatching { service.detach(client, activity.isChangingConfigurations) }
+        ready = false
+        isOpen = false
+    }
+
+    private fun clearRemote() {
+        remote = null
+        callback = null
+        ready = false
+        isOpen = false
+    }
+
+    private fun disconnect() {
+        detach()
+        val previous = connection
+        connection = null
+        clearRemote()
+        if (previous != null) runCatching { activity.unbindService(previous) }
+    }
+
+    private fun call(block: () -> Unit): Boolean = try {
+        block()
+        true
+    } catch (e: Exception) {
+        Log.w(TAG, "Companion transaction failed", e)
+        disconnect()
+        false
+    }
+
+    private companion object {
+        const val TAG = "SupernovaDiscover"
+        const val COMPANION = "com.supernova.discover.companion"
+    }
+}

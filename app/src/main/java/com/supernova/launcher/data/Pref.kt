@@ -357,6 +357,7 @@ object Pref {
     val homeRotation = bool("home_rotation")
     val homeOrientation = text("home_orientation")
     val feedEnabled = bool("feed_enabled")
+    val feedGoogleDiscover = bool("feed_google_discover")
     val feedEdgeSwipe = bool("feed_edge_swipe")
     val feedShowSearch = bool("feed_show_search")
     val feedBgBlur = int("feed_bg_blur", 0..BG_BLUR_MAX)

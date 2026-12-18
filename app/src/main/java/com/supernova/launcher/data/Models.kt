@@ -588,6 +588,7 @@ data class LauncherPrefs(
     // which built-in sections/cards render. Calendar/contacts stay off by
     // default because they are permission-gated. The page itself starts on.
     val feedEnabled: Boolean = true,
+    val feedGoogleDiscover: Boolean = false,
     val feedEdgeSwipe: Boolean = true,
     val feedShowSearch: Boolean = true,
     // The wallpaper's blur behind the feed page, as drawerBgBlur is the

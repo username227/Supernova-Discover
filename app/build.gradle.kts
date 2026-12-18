@@ -35,7 +35,18 @@ android {
         testInstrumentationRunner = "com.supernova.launcher.LauncherTestRunner"
     }
 
+    val discoverStore = System.getenv("COMPANION_SIGNING_STORE")
+    val discoverPassword = System.getenv("COMPANION_SIGNING_PASSWORD")
     signingConfigs {
+        if (discoverStore != null && discoverPassword != null) {
+            create("discoverDebug") {
+                storeFile = file(discoverStore)
+                storeType = "PKCS12"
+                storePassword = discoverPassword
+                keyAlias = "companion"
+                keyPassword = discoverPassword
+            }
+        }
         if (!keystoreProperties.isEmpty) {
             create("release") {
                 storeFile = rootProject.file(keystoreProperties.getProperty("storeFile"))
@@ -52,6 +63,8 @@ android {
         // class name and the settings alias) stays com.supernova.launcher.
         debug {
             applicationIdSuffix = ".debug"
+            versionNameSuffix = "-discover-alpha4"
+            signingConfigs.findByName("discoverDebug")?.let { signingConfig = it }
             // English (XA) and Arabic (XB): made-up languages that show text
             // left out of the translations, and text cut off once longer.
             isPseudoLocalesEnabled = true
@@ -69,6 +82,7 @@ android {
 
     buildFeatures {
         viewBinding = true
+        aidl = true
     }
 
     // The app's language can be picked in Android's settings (13 and later),

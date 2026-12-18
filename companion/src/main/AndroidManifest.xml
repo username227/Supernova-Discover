@@ -26,5 +26,8 @@
             android:name=".DiscoverCompanionService"
             android:exported="true"
             android:permission="com.supernova.discover.companion.permission.CONNECT" />
+        <service android:name=".LauncherOverlayService"
+            android:exported="true"
+            android:permission="com.supernova.discover.companion.permission.CONNECT" />
     </application>
 </manifest>

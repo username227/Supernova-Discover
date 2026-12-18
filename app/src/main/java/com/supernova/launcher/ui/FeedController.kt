@@ -54,7 +54,8 @@ class FeedController(
     private val canPullFromWorkspace: (x: Float, y: Float) -> Boolean = { _, _ -> false },
     // A long-press has armed an item drag (its menu is up): the gesture is
     // that drag's, wherever it started.
-    private val itemDragArmed: () -> Boolean = { false }
+    private val itemDragArmed: () -> Boolean = { false },
+    private val discover: DiscoverClient? = null
 ) {
 
     // The page hides the status bar while a full-page card is in it, so
@@ -93,8 +94,12 @@ class FeedController(
 
     private val context get() = binding.root.context
 
-    var isOpen = false
-        private set
+    private var localOpen = false
+    val isOpen: Boolean get() = localOpen || discover?.isOpen == true
+    private val googleSelected: Boolean get() =
+        discover != null && viewModel.state.value.prefs.feedGoogleDiscover
+    private var googleDrag = false
+    private var googleDistance = 0f
 
     private var ui: ViewFeedPaneBinding? = null
     private var shown = false
@@ -145,9 +150,10 @@ class FeedController(
     // ---- Open / close ----------------------------------------------------
 
     fun open() {
+        if (googleSelected) { discover?.open(); return }
         if (isOpen || dragging) return
         val pane = ensureInflated().root
-        isOpen = true
+        localOpen = true
         beginShown()
         pane.visibility = View.VISIBLE
         pane.doOnLayout {
@@ -175,8 +181,13 @@ class FeedController(
     }
 
     fun close() {
-        if (!isOpen && !dragging) return
-        isOpen = false
+        if (discover?.isOpen == true) { discover?.close(); return }
+        closeLocal()
+    }
+
+    private fun closeLocal() {
+        if (!localOpen && !dragging) return
+        localOpen = false
         dragging = false
         stopTracking()
         endShown()
@@ -258,8 +269,11 @@ class FeedController(
                 pullTracking = false
                 closeTracking = false
                 dragging = false
+                googleDrag = false
+                recycleVelocityTracker()
                 val prefs = viewModel.state.value.prefs
                 if (!prefs.feedEnabled) return TouchResult.PASS
+                if (googleSelected && discover?.isOpen == true) return TouchResult.PASS
                 if (isOpen) {
                     closeTracking = true
                 } else {
@@ -348,6 +362,11 @@ class FeedController(
         edgeTracking = false
         pullTracking = false
         closeTracking = false
+        if (googleSelected) {
+            googleDrag = true
+            googleDistance = currentX - downX
+            return
+        }
         val pane = ensureInflated().root
         pane.animate().cancel()
         if (isOpen) {
@@ -361,6 +380,10 @@ class FeedController(
     }
 
     private fun dragTo(x: Float) {
+        if (googleDrag) {
+            googleDistance = x - downX
+            return
+        }
         val pane = ui?.root ?: return
         val width = paneWidth().toFloat()
         pane.translationX = (dragOrigin + (x - downX)).coerceIn(-width, 0f)
@@ -377,6 +400,14 @@ class FeedController(
             xVelocity = tracker.xVelocity
         }
         recycleVelocityTracker()
+        if (googleDrag) {
+            googleDrag = false
+            if (!cancelled && (xVelocity > minFlingVelocity ||
+                    (xVelocity >= -minFlingVelocity && googleDistance > paneWidth() / 2f))) {
+                discover?.open()
+            }
+            return
+        }
         if (pane == null) return
         val width = paneWidth().toFloat()
         val shouldOpen = when {
@@ -396,7 +427,7 @@ class FeedController(
         }
         val duration = settle.durationMs
         if (shouldOpen) {
-            isOpen = true
+            localOpen = true
             if (Animations.enabled(viewModel.state.value.prefs)) {
                 pane.animate()
                     .translationX(0f)
@@ -409,7 +440,7 @@ class FeedController(
                 applyHomeFade(1f)
             }
         } else {
-            isOpen = false
+            localOpen = false
             endShown()
             if (Animations.enabled(viewModel.state.value.prefs)) {
                 pane.animate()
@@ -648,6 +679,7 @@ class FeedController(
     // (the ⋮, then Settings) and back, it went on showing its old rows and
     // styling; turned off, an open pane could no longer be swiped shut.
     fun onPrefs(prefs: LauncherPrefs) {
+        if (googleSelected && localOpen) closeLocal()
         if (!shown) return
         if (!prefs.feedEnabled) {
             close()

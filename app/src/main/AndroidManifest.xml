@@ -38,7 +38,10 @@
          READ_CALENDAR backs the upcoming-events card. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
 
+    <uses-permission android:name="com.supernova.discover.companion.permission.CONNECT" />
+
     <queries>
+        <package android:name="com.supernova.discover.companion" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />

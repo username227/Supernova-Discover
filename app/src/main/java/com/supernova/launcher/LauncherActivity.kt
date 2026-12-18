@@ -163,6 +163,7 @@ class LauncherActivity :
         private set
     private lateinit var search: SearchController
     private lateinit var feed: FeedController
+    private var discover: com.supernova.launcher.ui.DiscoverClient? = null
     // Swipe-up drawer pull (a finger-tracking open): armed on a down
     // that may become a swipe-up, active once it does. See trackDrawerPull.
     private var drawerPullArmed = false
@@ -1012,6 +1013,8 @@ class LauncherActivity :
         }
 
     override fun onDestroy() {
+        discover?.destroy()
+        discover = null
         liveLaunchers.removeAll { it.get() == null || it.get() === this }
         // A recreate (a theme flip, an accent change) can come with the feed
         // showing; its media and calendar listeners are registered with the
@@ -1090,6 +1093,7 @@ class LauncherActivity :
 
     override fun onStart() {
         super.onStart()
+        discover?.onStart()
         // Before the widgets start: AppCompat's onStart made the app
         // language the process default (#485; Android 9 has no post-start).
         AppLanguage.keepPhoneDefault(this)
@@ -1115,6 +1119,7 @@ class LauncherActivity :
     }
 
     override fun onStop() {
+        discover?.onStop()
         // The launched app covers the launcher now: its circle can go, and
         // the lifted icon comes back.
         launchPrelude.clear()
@@ -1128,6 +1133,7 @@ class LauncherActivity :
 
     override fun onResume() {
         super.onResume()
+        discover?.onResume()
         // Cleared after onNewIntent, which runs first on the way back in.
         startedSinceResume = false
         // The launcher is what the user is looking at again, so a drawer still
@@ -1147,6 +1153,7 @@ class LauncherActivity :
     }
 
     override fun onPause() {
+        discover?.onPause()
         // Home pressed while a circle was still filling, say: that launch is
         // off. One already asked for carries on.
         launchPrelude.cancelPending()
@@ -1870,7 +1877,9 @@ class LauncherActivity :
         }
 
     private fun setupFeed() {
+        discover = com.supernova.launcher.ui.DiscoverClient(this)
         feed = FeedController(
+            discover = discover,
             binding = binding,
             viewModel = viewModel,
             scope = lifecycleScope,
@@ -2131,6 +2140,7 @@ class LauncherActivity :
                         }
                     )
                     applySystemChrome(state.prefs)
+                    discover?.setEnabled(state.prefs.feedEnabled && state.prefs.feedGoogleDiscover)
                     feed.onPrefs(state.prefs)
                     // Unlocked from the "locked" message, or relocked, with
                     // edit mode open: its sheet follows (#539).

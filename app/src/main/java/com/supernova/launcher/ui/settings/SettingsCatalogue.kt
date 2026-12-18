@@ -1374,6 +1374,14 @@ object SettingsCatalogue {
                 )
                 add(
                     SettingItem.Toggle(
+                        R.string.feed_google_discover,
+                        subtitle = R.string.feed_google_discover_subtitle,
+                        get = { it.feedGoogleDiscover },
+                        set = { viewModel.set(Pref.feedGoogleDiscover, it) }
+                    ).waitsOn(R.string.feed_enabled, feedOff)
+                )
+                add(
+                    SettingItem.Toggle(
                         R.string.feed_edge_swipe,
                         get = { it.feedEdgeSwipe },
                         set = { viewModel.set(Pref.feedEdgeSwipe, it) }
