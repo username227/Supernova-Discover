@@ -27,6 +27,9 @@ final class NativeOverlayProbe {
 
     interface Listener {
         void onStatus(int status, String message);
+        // Only an in-process listener receives this. The exported probe API never
+        // receives a Google Binder or a window token.
+        default void onConnected(IBinder binder, int apiVersion, int serviceUid) {}
     }
 
     private final Context context;
@@ -59,6 +62,8 @@ final class NativeOverlayProbe {
                 .build();
         Intent intent = new Intent(ACTION).setPackage(GOOGLE).setData(uri);
 
+        final int apiVersion;
+        final int serviceUid;
         try {
             ResolveInfo resolved = context.getPackageManager().resolveService(
                     intent, PackageManager.GET_META_DATA);
@@ -68,6 +73,9 @@ final class NativeOverlayProbe {
                 return;
             }
             intent.setComponent(new ComponentName(GOOGLE, resolved.serviceInfo.name));
+            apiVersion = resolved.serviceInfo.metaData == null ? 1
+                    : resolved.serviceInfo.metaData.getInt("service.api.version", 1);
+            serviceUid = resolved.serviceInfo.applicationInfo.uid;
         } catch (RuntimeException e) {
             report(ProbeStatus.ERROR, "Service lookup failed: " + e.getClass().getSimpleName());
             return;
@@ -82,7 +90,11 @@ final class NativeOverlayProbe {
                     if (GOOGLE.equals(name.getPackageName())
                             && DESCRIPTOR.equals(binder.getInterfaceDescriptor())) {
                         report(ProbeStatus.ACCEPTED,
-                                "Google returned the expected native overlay Binder. Window attachment is not tested yet.");
+                                "Google returned the expected native overlay Binder (API "
+                                        + apiVersion + ").");
+                        if (connection == this && NativeOverlayProbe.this.listener != null) {
+                            NativeOverlayProbe.this.listener.onConnected(binder, apiVersion, serviceUid);
+                        }
                     } else {
                         finish(ProbeStatus.WRONG_INTERFACE, "Unexpected overlay interface.");
                     }
