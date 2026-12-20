@@ -1,14 +1,12 @@
 # Privacy policy
 
-Effective 18 November 2026. Applies to the Supernova launcher app
-(`com.supernova.launcher`) wherever it is installed from: Google Play,
-F-Droid or GitHub.
+Effective 18 November 2026. Updated 20 December 2026 for this independent Supernova Discover fork.
+Applies to the modified launcher (`com.supernova.launcher.debug`) and the
+optional companion (`com.supernova.discover.companion`) distributed by this project.
 
 ## In short
 
-Supernova collects no data. It has no internet permission, no analytics, no
-ads, no accounts and no tracking. Everything it reads stays on your phone,
-and nothing is sent to the developer or anyone else.
+The launcher retains Supernova's local-only design. Neither it nor the companion requests the Android INTERNET permission. The optional Discover feed is supplied by the Google app, which may use the network and process data under Google's own privacy policy.
 
 ## What Supernova reads locally
 
@@ -36,7 +34,7 @@ Uninstalling Supernova, or clearing its storage, deletes them.
 
 ## When something leaves your phone
 
-Only when you do it yourself:
+The inherited launcher behavior includes the following user-directed features:
 
 - **Web search.** Tapping a web search result opens your browser with your
   query on the search engine you picked. From then on that search engine's
@@ -51,9 +49,13 @@ Only when you do it yourself:
   Supernova layout and settings or copy them to a new phone. Search history,
   app usage, automatic snapshots and crash logs stay in local app storage.
 
+## Optional Google Discover
+
+When enabled, the launcher passes window and gesture information to the companion through local Android Binder interfaces. The companion connects locally to the Google app's overlay service; Google renders the feed and manages its content, personalization and network communication. Google's privacy policy and account settings apply to this service. Neither component needs Internet permission for this integration. Disable Use Google Discover to return to Supernova's native feed. The companion can also be removed through Magisk followed by a reboot.
+
 ## Children
 
-Supernova is not aimed at children and collects no data from anyone.
+Supernova Discover is not aimed at children. The separate Google service is governed by Google's own terms and privacy settings.
 
 ## Changes
 
@@ -62,4 +64,4 @@ with a new effective date. Its history is public.
 
 ## Contact
 
-Questions: open an issue at https://github.com/tanujnotes/Supernova/issues.
+Questions: open an issue at https://github.com/username227/Supernova-Discover/issues.

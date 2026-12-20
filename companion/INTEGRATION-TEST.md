@@ -1,33 +1,47 @@
-# Alpha4 launcher integration test
+# Supernova Discover integration test
 
-This integration branch builds two APKs signed with the same persistent key.
-The companion retains the alpha3 diagnostic screen and original probe API.
-Its new LauncherOverlayService accepts a narrowly scoped launcher window
-and callback, checks the caller's signature and single launcher package on
-each transaction, and cleans up the callback on death or window detachment.
-It never exports the Google service Binder. The launcher checks the
-companion signature and callback UID. No root commands or network permissions
-are added to this implementation.
+## Setup
 
-Install the matching companion as an update to the verified systemized alpha3.
-Install the launcher APK (com.supernova.launcher.debug) alongside upstream
-Supernova (com.supernova.launcher). Do not uninstall upstream Supernova.
-Select the debug launcher as Home for testing. Restore a copy of your native
-Supernova backup if desired; the two launchers have separate data and
-widget hosts. Widget rebinding may be needed.
+Use the matching 0.1.0 launcher APK and Magisk companion ZIP from a single verified build. The launcher package is `com.supernova.launcher.debug`, separate from upstream `com.supernova.launcher`. The companion is `com.supernova.discover.companion`. Both APKs must have the same signer.
 
-In Feed settings, enable the feed and Use Google Discover. Turn the switch off
-to switch back to Supernova cards. The first-page pull and left-edge gesture
-use the existing gesture classification; alpha4 opens Google's native
-overlay at the end of a committed swipe, rather than following the finger.
-The OPEN_FEED action also works. Test open/close, background, Home and Back,
-and switching back to native cards. An unready companion reports a message
-when opening is attempted. Capture logs with:
-    
-    adb logcat -v threadtime -s DiscoverProbe:D SupernovaDiscover:D
+Install the launcher and companion, reboot, and set Supernova Discover as Home. Follow the [installation instructions](../README.md#installation). Leave the upstream launcher installed if desired; its data and widget host are separate. Back up the current layout before testing.
 
-The window token now belongs to the authenticated launcher, not the companion
-Activity. Whether Google accepts that cross-process token is an on-device
-test, not established by the alpha3 diagnostic. No change to Google or Nova
-is needed. The companion diagnostic icon remains in this alpha; remove it
-only after testing. Do not use this build as a stable release.
+Record device model, ROM/build, Android version, Google app version, companion version and launcher version. The development builds were tested on a Moto G84 5G with LineageOS 24 (Android 17); compatibility elsewhere is not established.
+
+```bash
+adb shell pm path com.supernova.discover.companion
+adb shell dumpsys package com.supernova.discover.companion | grep -E 'version(Name|Code)'
+adb shell dumpsys package com.supernova.launcher.debug | grep -E 'version(Name|Code)'
+adb shell dumpsys package com.google.android.googlequicksearchbox | grep -E 'version(Name|Code)'
+adb logcat -v threadtime -s DiscoverProbe:D SupernovaDiscover:D
+```
+
+Expected companion version: 0.1.0 (code 10), installed under a system app path.
+
+## Gesture and lifecycle checklist
+
+| Test | Expected behavior |
+| --- | --- |
+| Enable Feed and Use Google Discover; swipe right from the first home page | Google's native overlay opens and can be scrolled |
+| Slowly drag partway into Discover, reverse, release | Overlay follows the gesture and cancels without getting stuck |
+| Complete a slow swipe or a short committed fling | Overlay settles open |
+| Swipe back to Home, or use Back/Home | Launcher becomes usable again |
+| Cancel a short swipe, reverse direction, introduce a second touch, or press Home mid-drag | No stranded overlay; subsequent gestures work |
+| Open a normal app and return to Home; repeat after screen off/on | Discover remains usable or recovers after a brief delay |
+| Change orientation where supported and return to Home | No persistent stale window or unusable feed |
+| Switch off Use Google Discover | Supernova's native feed returns |
+| Re-enable Discover and swipe again | Native Google overlay returns |
+| Invoke the configured OPEN_FEED action | Selected feed opens |
+| Reboot with the module active | Companion remains installed and usable |
+
+## Competing launcher recovery
+
+With another compatible launcher such as Nova installed, open and use its Discover overlay, then return to Supernova Discover and swipe. Repeat several times, including switching the default home app.
+
+If the first swipe is unsuccessful, allow a few seconds for recovery and swipe again. Expected: Supernova re-establishes its connection without force-stopping Google. A brief delay has been observed. Nova's own companion can stop working after switching; restoring competing launchers is outside Supernova Discover's recovery behavior.
+
+## Reporting
+
+Record the exact reproduction steps, expected and observed behavior, and whether a subsequent swipe recovers the session. Capture the diagnostic logs above while reproducing the issue, review them for personal information before sharing, and report integration-specific problems at the [issue tracker](https://github.com/username227/Supernova-Discover/issues).
+
+CI exercises the unit policies and package checks; it does not establish real-device overlay compatibility. This checklist describes expected behavior, not a certification that every test has passed.
