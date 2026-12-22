@@ -1,6 +1,6 @@
 id=supernova_discover_companion
 name=Supernova Discover Companion
-version=0.1.0
-versionCode=10
+version=0.1.1
+versionCode=11
 author=username227
 description=Optional systemless Google Discover companion for Supernova. No launcher icon, Internet permission, boot scripts or privileged permission grants.

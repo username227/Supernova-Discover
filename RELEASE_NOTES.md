@@ -1,32 +1,18 @@
-# Supernova Discover 0.1.0
+# Supernova Discover 0.1.1
 
-Initial public version of this independent Supernova Launcher fork with optional native Google Discover integration.
+Maintenance release based on Supernova 0.3.5.
 
-## Features
+## Changes
 
-- Swipe right from the home screen to open Google's native Discover feed.
-- Interactive swipe progress, reversal and gesture cancellation.
-- Automatic foreground connection recovery, including after returning from another launcher.
-- Google overlay protocol negotiation using version 9.
-- Headless companion installed systemlessly through Magisk, without privileged permission grants or boot scripts.
-- No Internet permission in either the launcher or the companion. Discover content and network access are handled by the Google app.
-- Separate launcher package so the official Supernova Launcher can remain installed.
+- Removed LeakCanary, the debug-only memory-leak detector inherited from Supernova, including its initialization provider. The misleading **Leaks** app drawer entry is gone.
+- Preserved the existing launcher application ID and signing certificate so the APK can update 0.1.0 in place without uninstalling it.
+- No change to the native Discover integration, gesture behavior, recovery logic or companion permissions. The companion version was incremented for consistent release packaging.
+- Simplified the public release assets; signing verification remains part of CI.
 
-## Installation
+## Updating
 
-Download both the launcher APK and companion Magisk ZIP; install the APK, install the ZIP in Magisk, reboot, select Supernova Discover as the home app and enable Use Google Discover in Feed settings. See the [README](README.md) for installation, updating and removal instructions.
+Install `Supernova-Discover-Launcher-0.1.1.apk` over the existing Supernova Discover installation. Do not uninstall the launcher. If you already have the working 0.1.0 companion installed, it is compatible with this launcher update; new installations should use the matching 0.1.1 Magisk ZIP.
 
-| Asset | Purpose |
-| --- | --- |
-| `Supernova-Discover-Launcher-0.1.0.apk` | Launcher |
-| `Supernova-Discover-Companion-Magisk-0.1.0.zip` | Systemless companion |
-| `SHA256SUMS` | Download verification |
-| `SIGNING.txt`, `LAUNCHER_SIGNING.txt` | APK signing verification |
+For installation instructions and known limitations, see the [README](https://github.com/username227/Supernova-Discover/blob/v0.1.1/README.md).
 
-## Compatibility and limitations
-
-Tested during development on a Motorola Moto G84 5G running LineageOS 24 (Android 17). Root and Magisk are required for Discover. Other devices, Android releases and Google app versions have not been extensively tested. A brief recovery delay may occur when switching launchers; Nova Google Companion may stop working after such a switch. The undocumented Google overlay interface may change in future updates.
-
-Report integration problems with device, ROM, Android version, Google app version and relevant logs on the [issue tracker](https://github.com/username227/Supernova-Discover/issues).
-
-Thanks to the original Supernova developer and contributors, Lawnchair and Magisk. This is an unofficial project, not affiliated with or endorsed by Google.
+Root and Magisk are still required for Discover. Neither the launcher nor its companion requests Internet permission.

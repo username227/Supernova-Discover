@@ -51,8 +51,6 @@ jobs:
             artifacts/*.apk \
             artifacts/*.zip \
             artifacts/SHA256SUMS \
-            artifacts/SIGNING.txt \
-            artifacts/LAUNCHER_SIGNING.txt \
             --verify-tag \
             --title "Supernova Discover ${GITHUB_REF_NAME#v}" \
-            --generate-notes
+            --notes-file RELEASE_NOTES.md

@@ -95,6 +95,11 @@ jobs:
           "$aapt2" dump permissions "$launcher" > launcher-permissions.txt
           if grep -q 'android.permission.INTERNET' launcher-permissions.txt; then exit 1; fi
           "$aapt2" dump badging "$launcher" | grep -F "package: name='com.supernova.launcher.debug'"
+          "$aapt2" dump xmltree --file AndroidManifest.xml "$launcher" > launcher-manifest.txt
+          if grep -Eiq 'leakcanary|LeakWatchSetup|leak-watch-setup' launcher-manifest.txt; then
+            echo "::error::LeakCanary components must not be present in the distributed launcher."
+            exit 1
+          fi
           bash -n staging/customize.sh
           module="Supernova-Discover-Companion-Magisk-${version}.zip"
           (cd staging && zip -qr "../artifacts/$module" .)

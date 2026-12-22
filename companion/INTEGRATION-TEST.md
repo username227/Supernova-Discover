@@ -2,7 +2,7 @@
 
 ## Setup
 
-Use the matching 0.1.0 launcher APK and Magisk companion ZIP from a single verified build. The launcher package is `com.supernova.launcher.debug`, separate from upstream `com.supernova.launcher`. The companion is `com.supernova.discover.companion`. Both APKs must have the same signer.
+Use the matching 0.1.1 launcher APK and Magisk companion ZIP from a single verified build. The launcher package is `com.supernova.launcher.debug`, separate from upstream `com.supernova.launcher`. The companion is `com.supernova.discover.companion`. Both APKs must have the same signer.
 
 Install the launcher and companion, reboot, and set Supernova Discover as Home. Follow the [installation instructions](../README.md#installation). Leave the upstream launcher installed if desired; its data and widget host are separate. Back up the current layout before testing.
 
@@ -16,7 +16,7 @@ adb shell dumpsys package com.google.android.googlequicksearchbox | grep -E 'ver
 adb logcat -v threadtime -s DiscoverProbe:D SupernovaDiscover:D
 ```
 
-Expected companion version: 0.1.0 (code 10), installed under a system app path.
+Expected companion version: 0.1.1 (code 11), installed under a system app path.
 
 ## Gesture and lifecycle checklist
 

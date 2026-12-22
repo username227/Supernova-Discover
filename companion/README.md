@@ -8,11 +8,11 @@ Install the matching launcher APK and companion Magisk ZIP from [Releases](https
 
 If upgrading from a manually systemized experimental copy, remove only that old companion and its associated permission whitelist from the old systemization module first. Do not remove unrelated apps or modules.
 
-The companion package is `com.supernova.discover.companion`; the Magisk module ID is `supernova_discover_companion`. For 0.1.0, its version code is 10. Subsequent updates install the matching ZIP using the same module ID and require a reboot. To uninstall, switch to the native feed, remove the companion module in Magisk and reboot.
+The companion package is `com.supernova.discover.companion`; the Magisk module ID is `supernova_discover_companion`. For 0.1.1, its version code is 11. Subsequent updates install the matching ZIP using the same module ID and require a reboot. To uninstall, switch to the native feed, remove the companion module in Magisk and reboot.
 
 ## Interfaces and lifecycle
 
-The launcher uses the private companion protocol 2, which supports authenticated start, progress and finish scroll calls while retaining the open/close API. Google overlay negotiation is a separate interface: 0.1.0 requests `v=9` without a `cv` query parameter.
+The launcher uses the private companion protocol 2, which supports authenticated start, progress and finish scroll calls while retaining the open/close API. Google overlay negotiation is a separate interface: 0.1.1 requests `v=9` without a `cv` query parameter.
 
 The service authenticates the launcher by package and signing certificate, accepts its window attachment and callback, and does not expose Google's Binder directly. Both applications must be signed with the same certificate. The old probe service is retained for compatibility, but no diagnostic screen is exposed.
 
