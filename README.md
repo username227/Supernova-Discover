@@ -39,8 +39,8 @@ Download both files from the [Releases](https://github.com/username227/Supernova
 
 | File | Purpose |
 | --- | --- |
-| `Supernova-Discover-Launcher-0.1.1.apk` | Modified Supernova Launcher |
-| `Supernova-Discover-Companion-Magisk-0.1.1.zip` | Google Discover companion module |
+| `Supernova-Discover-Launcher-0.1.2.apk` | Modified Supernova Launcher |
+| `Supernova-Discover-Companion-Magisk-0.1.2.zip` | Google Discover companion module |
 | `SHA256SUMS` | Download integrity verification |
 
 Both components are required for Google Discover functionality.

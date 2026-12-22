@@ -1,6 +1,6 @@
 # Building Supernova Discover
 
-These instructions build the two components used by the 0.1.1 distribution. The [CI workflow](.github/workflows/discover-ci.yml) is the authoritative build and verification recipe.
+These instructions build the two components used by the 0.1.2 distribution. The [CI workflow](.github/workflows/discover-ci.yml) is the authoritative build and verification recipe.
 
 ## Prerequisites
 
@@ -57,7 +57,7 @@ This matches the CI exclusion of the upstream Detekt task; it is not a claim tha
 | Launcher APK | `app/build/outputs/apk/debug/app-debug.apk` |
 | Companion APK | `companion/build/outputs/apk/probe/companion-probe.apk` |
 
-The distributed launcher intentionally uses the debug variant (package `com.supernova.launcher.debug`, version `v0.3.5-discover-0.1.1`). It can coexist with upstream Supernova and can assist compatibility diagnostics. LeakCanary and its debug initialization provider are excluded from the distributed APK. The companion probe variant is non-debuggable and headless (package `com.supernova.discover.companion`, version 0.1.1, version code 11). Do not substitute the upstream launcher release variant: the companion authenticates the separate Discover package.
+The distributed launcher intentionally uses the debug variant (package `com.supernova.launcher.debug`, version `v0.3.5-discover-0.1.2`). It can coexist with upstream Supernova and can assist compatibility diagnostics. LeakCanary and its debug initialization provider are excluded from the distributed APK. The companion probe variant is non-debuggable and headless (package `com.supernova.discover.companion`, version 0.1.2, version code 12). Do not substitute the upstream launcher release variant: the companion authenticates the separate Discover package.
 
 ## Package a local Magisk module
 
@@ -101,7 +101,7 @@ aapt2 dump badging companion/build/outputs/apk/probe/companion-probe.apk
 (cd artifacts && sha256sum --check SHA256SUMS)
 ```
 
-Check that both certificate SHA-256 digests match, both packages lack `android.permission.INTERNET`, and the companion has no launchable Activity. For official 0.1.1 packages, CI expects certificate SHA-256 digest:
+Check that both certificate SHA-256 digests match, both packages lack `android.permission.INTERNET`, and the companion has no launchable Activity. For official 0.1.2 packages, CI expects certificate SHA-256 digest:
 
 `c09e8580191453d790384ed9c293dffa6cd85ffcb567745a9808dec37e4054c0`
 

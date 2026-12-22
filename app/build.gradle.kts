@@ -28,7 +28,7 @@ android {
         applicationId = "com.supernova.launcher"
         minSdk = 28
         targetSdk = 36
-        versionCode = 36
+        versionCode = 37
         versionName = "v0.3.5"
         // For app/src/androidTest (SmokeTest): read its warning before
         // running it on a phone in use.
@@ -63,7 +63,7 @@ android {
         // class name and the settings alias) stays com.supernova.launcher.
         debug {
             applicationIdSuffix = ".debug"
-            versionNameSuffix = "-discover-0.1.1"
+            versionNameSuffix = "-discover-0.1.2"
             signingConfigs.findByName("discoverDebug")?.let { signingConfig = it }
             // English (XA) and Arabic (XB): made-up languages that show text
             // left out of the translations, and text cut off once longer.

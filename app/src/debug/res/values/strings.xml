@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Debug builds install beside the release app (applicationIdSuffix), so the
-     names the system shows say which is which: drawers, the default-home
-     chooser, recents, and the accessibility and notification-access lists.
-     In-app text keeps app_name. -->
+<!-- Keep the Discover distribution visibly distinct from upstream Supernova
+     without changing its application ID or debug build type. -->
 <resources>
-    <string name="app_label">Supernova Debug</string>
-    <string name="settings_launcher_label">Debug Settings</string>
+    <string name="app_label" translatable="false">Supernova Discover</string>
+    <string name="settings_launcher_label">Supernova Discover Settings</string>
 </resources>
